@@ -43,4 +43,55 @@
       card.classList.add("in-view");
     });
   }
+
+  // Mobile project carousels: build dots + track current slide
+  var carousels = document.querySelectorAll("[data-carousel]");
+
+  carousels.forEach(function (carousel) {
+    var track = carousel.querySelector("[data-track]");
+    var indicator = carousel.querySelector("[data-indicator]");
+    if (!track || !indicator) return;
+
+    var slides = track.querySelectorAll(".project-card");
+    var dotsWrap = indicator.querySelector("[data-dots]");
+    var currentEl = indicator.querySelector("[data-current]");
+    var totalEl = indicator.querySelector("[data-total]");
+
+    totalEl.textContent = slides.length;
+
+    var dots = [];
+    slides.forEach(function (slide, i) {
+      var dot = document.createElement("button");
+      dot.type = "button";
+      dot.className = "carousel-dot" + (i === 0 ? " active" : "");
+      dot.setAttribute("aria-label", (i + 1) + " / " + slides.length);
+      dot.addEventListener("click", function () {
+        slide.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+      });
+      dotsWrap.appendChild(dot);
+      dots.push(dot);
+    });
+
+    if ("IntersectionObserver" in window) {
+      var slideObserver = new IntersectionObserver(
+        function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting && entry.intersectionRatio > 0.6) {
+              var idx = Array.prototype.indexOf.call(slides, entry.target);
+              if (idx > -1) {
+                currentEl.textContent = idx + 1;
+                dots.forEach(function (dot, di) {
+                  dot.classList.toggle("active", di === idx);
+                });
+              }
+            }
+          });
+        },
+        { root: track, threshold: [0.6] }
+      );
+      slides.forEach(function (slide) {
+        slideObserver.observe(slide);
+      });
+    }
+  });
 })();

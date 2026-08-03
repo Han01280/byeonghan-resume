@@ -56,8 +56,26 @@
     var dotsWrap = indicator.querySelector("[data-dots]");
     var currentEl = indicator.querySelector("[data-current]");
     var totalEl = indicator.querySelector("[data-total]");
+    var prevBtn = indicator.querySelector("[data-prev]");
+    var nextBtn = indicator.querySelector("[data-next]");
+    var currentIndex = 0;
 
     totalEl.textContent = slides.length;
+
+    function goTo(index) {
+      index = Math.max(0, Math.min(slides.length - 1, index));
+      slides[index].scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+    }
+
+    function setActive(idx) {
+      currentIndex = idx;
+      currentEl.textContent = idx + 1;
+      dots.forEach(function (dot, di) {
+        dot.classList.toggle("active", di === idx);
+      });
+      if (prevBtn) prevBtn.disabled = idx === 0;
+      if (nextBtn) nextBtn.disabled = idx === slides.length - 1;
+    }
 
     var dots = [];
     slides.forEach(function (slide, i) {
@@ -66,11 +84,23 @@
       dot.className = "carousel-dot" + (i === 0 ? " active" : "");
       dot.setAttribute("aria-label", (i + 1) + " / " + slides.length);
       dot.addEventListener("click", function () {
-        slide.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+        goTo(i);
       });
       dotsWrap.appendChild(dot);
       dots.push(dot);
     });
+
+    if (prevBtn) {
+      prevBtn.addEventListener("click", function () {
+        goTo(currentIndex - 1);
+      });
+    }
+    if (nextBtn) {
+      nextBtn.addEventListener("click", function () {
+        goTo(currentIndex + 1);
+      });
+    }
+    setActive(0);
 
     if ("IntersectionObserver" in window) {
       var slideObserver = new IntersectionObserver(
@@ -79,10 +109,7 @@
             if (entry.isIntersecting && entry.intersectionRatio > 0.6) {
               var idx = Array.prototype.indexOf.call(slides, entry.target);
               if (idx > -1) {
-                currentEl.textContent = idx + 1;
-                dots.forEach(function (dot, di) {
-                  dot.classList.toggle("active", di === idx);
-                });
+                setActive(idx);
               }
             }
           });

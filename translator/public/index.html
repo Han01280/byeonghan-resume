@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>번역</title>
-  <meta name="description" content="실시간 음성·대화·텍스트·사진 번역 (한국어, 영어, 스페인어, 일본어, 중국어)">
+  <meta name="description" content="실시간 음성·대화·텍스트 번역 (한국어, 영어, 스페인어, 일본어, 중국어)">
   <meta name="theme-color" content="#1d6bff">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
@@ -20,7 +20,6 @@
   <header class="topbar">
     <div class="langbar">
       <select id="from" aria-label="원문 언어"></select>
-      <span id="auto-label" class="auto-label" hidden>자동 감지</span>
       <button id="swap" class="icon-btn" type="button" aria-label="언어 바꾸기">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4 3 8l4 4"/><path d="M3 8h14"/><path d="m17 20 4-4-4-4"/><path d="M21 16H7"/></svg>
       </button>
@@ -90,41 +89,6 @@
       </div>
     </section>
 
-    <!-- 사진 -->
-    <section id="tab-photo" class="tab" hidden>
-      <div class="viewfinder" id="viewfinder">
-        <video id="cam" playsinline muted autoplay></video>
-        <div id="shot-frame" class="shot-frame" hidden>
-          <img id="shot" alt="촬영한 사진">
-          <div id="overlay" class="overlay"></div>
-        </div>
-        <p id="cam-msg" class="cam-msg" hidden></p>
-        <button id="ov-toggle" class="chip ov-toggle" type="button" hidden>원본 보기</button>
-        <div id="busy" class="busy" hidden><span class="spinner"></span>번역 중…</div>
-      </div>
-      <div class="photo-actions">
-        <label class="btn secondary" for="file-in">앨범</label>
-        <input id="file-in" type="file" accept="image/*" hidden>
-        <button id="shutter" class="shutter" type="button" aria-label="촬영"></button>
-        <button id="retake" class="btn secondary" type="button" hidden>다시 찍기</button>
-        <span id="photo-spacer" class="btn-spacer"></span>
-      </div>
-      <div id="photo-result" class="card result" hidden>
-        <p id="photo-out" class="out-text"></p>
-        <details>
-          <summary>원문 보기</summary>
-          <p id="photo-orig" class="orig-text"></p>
-        </details>
-        <div class="card-foot">
-          <span></span>
-          <span class="actions">
-            <button id="photo-speak" class="chip" type="button">듣기</button>
-            <button id="photo-copy" class="chip" type="button">복사</button>
-          </span>
-        </div>
-      </div>
-    </section>
-
     <!-- 기록 -->
     <section id="tab-history" class="tab" hidden>
       <h1 class="page-title">번역 기록</h1>
@@ -164,10 +128,6 @@
     <button class="tab-btn" role="tab" data-tab="text" aria-selected="false" type="button">
       <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg>
       <span>텍스트</span>
-    </button>
-    <button class="tab-btn" role="tab" data-tab="photo" aria-selected="false" type="button">
-      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
-      <span>사진</span>
     </button>
     <button class="tab-btn" role="tab" data-tab="history" aria-selected="false" type="button">
       <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>

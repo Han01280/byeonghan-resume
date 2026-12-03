@@ -3,7 +3,7 @@ import { LANGS } from "./languages.js";
 import { list, subscribe, removeEntry, toggleStar, clearAll } from "./history.js";
 import { speak, copyText } from "./speech.js";
 
-const KIND_LABEL = { live: "실시간", convo: "대화", text: "텍스트", photo: "사진" };
+const KIND_LABEL = { live: "실시간", convo: "대화", text: "텍스트" };
 const short = (code) => (code === "auto" ? "자동" : LANGS[code]?.label.split(" ")[0] ?? code);
 
 function dayLabel(ts) {

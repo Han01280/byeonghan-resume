@@ -2,7 +2,6 @@ import { LANGS, DEFAULTS } from "./languages.js";
 import { initLive } from "./live.js";
 import { initConvo } from "./convo.js";
 import { initText } from "./text.js";
-import { initPhoto } from "./photo.js";
 import { initHistoryView } from "./history-view.js";
 import { stopSpeaking } from "./speech.js";
 import { setInterimInterval } from "./interim.js";
@@ -54,7 +53,6 @@ const tabs = {
   live: initLive(ctx),
   convo: initConvo(ctx),
   text: initText(ctx),
-  photo: initPhoto(ctx),
   history: initHistoryView(ctx),
 };
 
@@ -86,20 +84,15 @@ function showTab(name) {
   document.body.dataset.tab = name;
   for (const btn of document.querySelectorAll(".tab-btn")) btn.setAttribute("aria-selected", String(btn.dataset.tab === name));
   for (const sec of document.querySelectorAll(".tab")) sec.hidden = sec.id !== `tab-${name}`;
-  // 사진 탭은 원문 언어를 자동 감지하므로 원문 선택/교체 버튼을 숨기고, 기록 탭은 언어 바 자체가 필요 없다
-  const isPhoto = name === "photo";
-  fromSel.hidden = isPhoto;
-  $("swap").hidden = isPhoto;
-  $("auto-label").hidden = !isPhoto;
+  // 기록 탭은 언어 바 자체가 필요 없다
   document.querySelector(".topbar").hidden = name === "history";
   tabs[name].onEnter?.();
 }
 for (const btn of document.querySelectorAll(".tab-btn")) btn.addEventListener("click", () => showTab(btn.dataset.tab));
 
-// 앱이 백그라운드로 가면 카메라/마이크를 정리
+// 앱이 백그라운드로 가면 마이크를 정리
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) tabs[current].onLeave?.();
-  else if (current === "photo") tabs.photo.onEnter();
 });
 
 // ---------- 접근 코드 (서버에 ACCESS_CODE 가 설정된 경우) ----------
@@ -202,7 +195,7 @@ $("install-close").addEventListener("click", () => {
 
 // ---------- 앱 내장 브라우저(카카오톡 등) 경고 ----------
 if (/KAKAOTALK|NAVER\(inapp|Instagram|FBAN|FBAV|Line\//i.test(navigator.userAgent)) {
-  toast("앱 안의 브라우저에서는 마이크·카메라가 막힐 수 있어요. Chrome/Safari로 열어 주세요.");
+  toast("앱 안의 브라우저에서는 마이크가 막힐 수 있어요. Chrome/Safari로 열어 주세요.");
 }
 
 // ---------- 바로가기(?tab=convo 등) ----------

@@ -1,5 +1,5 @@
 // 번역 기록 저장소 (localStorage). 최근 MAX 개까지 보관하고, 즐겨찾기(★)는 우선 보존한다.
-//   entry: { id, ts, kind: 'live'|'convo'|'text'|'photo', from, to, src, dst, star }
+//   entry: { id, ts, kind: 'live'|'convo'|'text', from, to, src, dst, star }
 const KEY = "history.v1";
 const MAX = 500;
 const subs = new Set();

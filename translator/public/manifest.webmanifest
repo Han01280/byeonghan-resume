@@ -1,5 +1,5 @@
 {
-  "name": "번역 — 실시간 음성·대화·사진 번역",
+  "name": "번역 — 실시간 음성·대화 번역",
   "short_name": "번역",
   "description": "한국어·영어·스페인어·일본어·중국어 실시간 번역",
   "lang": "ko",
@@ -18,7 +18,6 @@
   ],
   "shortcuts": [
     { "name": "실시간 번역", "url": "/?tab=live", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "대화 모드", "url": "/?tab=convo", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "사진 번역", "url": "/?tab=photo", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
+    { "name": "대화 모드", "url": "/?tab=convo", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

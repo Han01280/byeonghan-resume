@@ -5,6 +5,7 @@ import { initText } from "./text.js";
 import { initPhoto } from "./photo.js";
 import { initHistoryView } from "./history-view.js";
 import { stopSpeaking } from "./speech.js";
+import { setInterimInterval } from "./interim.js";
 import { fetchHealth, getAccessCode, saveAccessCode, setAccessPrompt } from "./api.js";
 
 const $ = (id) => document.getElementById(id);
@@ -132,6 +133,7 @@ let needsCode = false;
 fetchHealth()
   .then((h) => {
     needsCode = h.needsCode;
+    setInterimInterval(h.interimMs);
     $("change-code").hidden = !needsCode;
     if (needsCode && !getAccessCode()) askAccessCode();
   })

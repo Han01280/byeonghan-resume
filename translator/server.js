@@ -4,6 +4,9 @@
 //   POST /api/translate-image  { image, to }       -> { original, translation, blocks:[{original,translation,box}] }
 //   GET  /api/usage            -> 오늘/누적 토큰 사용량과 추정 비용
 //   GET  /api/health, /healthz -> 상태 확인(배포 헬스체크용)
+//
+// 번역 엔진(TRANSLATE_ENGINE): claude(기본) | deepl(무료 월 50만자) | azure(무료 월 200만자)
+// 사진 번역(글자 인식)은 항상 Claude 비전을 사용한다.
 import http from "node:http";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
@@ -15,12 +18,28 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(here, "public");
 
 const PORT = Number(process.env.PORT || 3000);
-// 실시간성·비용이 중요하면 TRANSLATE_MODEL=claude-haiku-5-5 (더 빠르고 훨씬 저렴).
-const MODEL = process.env.TRANSLATE_MODEL || "claude-opus-5-5";
+// 텍스트/음성 번역 엔진: claude | deepl | azure
+const ENGINE = (process.env.TRANSLATE_ENGINE || "claude").toLowerCase();
+// Claude 모델. Haiku 5.5 는 빠르고 Opus 보다 약 40배 저렴해서 기본값으로 둔다. 품질을 더 원하면 claude-sonnet-5-5 / claude-opus-5-5.
+const MODEL = process.env.TRANSLATE_MODEL || "claude-haiku-5-5";
+// 사진 번역 모델. 무료 엔진을 쓰는 경우에도 사진만큼은 Claude 가 필요하다 (장당 약 1원).
+const IMAGE_MODEL = process.env.IMAGE_MODEL || MODEL;
 // 설정하면 모든 /api 요청에 접근 코드가 필요 (공개 URL에서 내 API 키가 남용되는 것을 막음)
 const ACCESS_CODE = process.env.ACCESS_CODE || "";
 // 설정하면 하루 추정 비용(USD)이 이 값을 넘을 때 번역을 중단 (0 또는 미설정 = 제한 없음)
 const DAILY_BUDGET_USD = Number(process.env.DAILY_BUDGET_USD || 0);
+// 무료 엔진(deepl/azure)은 "글자 수" 기준 월 한도. 무료 한도 직전에서 멈춰 과금/오류를 피한다.
+const FREE_CHAR_LIMITS = { deepl: 450_000, azure: 1_800_000 };
+const MONTHLY_CHAR_LIMIT = Number(process.env.MONTHLY_CHAR_LIMIT || FREE_CHAR_LIMITS[ENGINE] || 0);
+// 말하는 도중 번역 요청의 최소 간격(ms). 글자 수로 과금/제한되는 엔진은 간격을 넓혀 한도를 아낀다.
+const INTERIM_MS = ENGINE === "claude" ? 600 : 1500;
+
+const DEEPL_KEY = process.env.DEEPL_API_KEY || "";
+// 무료 키는 ":fx" 로 끝나며 api-free 주소를 사용한다
+const DEEPL_URL = process.env.DEEPL_API_URL || (DEEPL_KEY.endsWith(":fx") ? "https://api-free.deepl.com/v2/translate" : "https://api.deepl.com/v2/translate");
+const AZURE_KEY = process.env.AZURE_TRANSLATOR_KEY || "";
+const AZURE_REGION = process.env.AZURE_TRANSLATOR_REGION || "";
+const AZURE_ENDPOINT = process.env.AZURE_TRANSLATOR_ENDPOINT || "https://api.cognitive.microsofttranslator.com";
 
 const MAX_TEXT_CHARS = 2000;
 const MAX_BODY_BYTES = 10 * 1024 * 1024; // 사진 업로드 상한
@@ -45,14 +64,13 @@ const LANG_NAMES = {
 const client = new Anthropic(); // ANTHROPIC_API_KEY 또는 `ant auth login` 프로필 사용
 
 // 서버측 refusal 폴백은 Opus/Sonnet/Fable 계열에서만 사용 (Haiku 등은 미지원)
-const USE_FALLBACKS = /^claude-(opus-5|sonnet-5|fable-5)/.test(MODEL);
-const IS_HAIKU = /^claude-haiku-5/.test(MODEL);
+const useFallbacks = (model) => /^claude-(opus-5|sonnet-5|fable-5)/.test(model);
 
-function baseParams(extra) {
-  const params = { model: MODEL, output_config: { effort: "low" }, ...extra };
+function baseParams(model, extra) {
+  const params = { model, output_config: { effort: "low" }, ...extra };
   // Haiku 5.5 는 생각(thinking)을 끌 수 있어 번역처럼 단순한 작업에서 지연·토큰을 줄인다
-  if (IS_HAIKU) params.thinking = { type: "disabled" };
-  return USE_FALLBACKS ? { ...params, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" } : params;
+  if (/^claude-haiku-5/.test(model)) params.thinking = { type: "disabled" };
+  return useFallbacks(model) ? { ...params, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" } : params;
 }
 
 function textSystemPrompt(from, to) {
@@ -83,18 +101,17 @@ function imageSystemPrompt(to) {
 
 // ---------- 사용량 / 비용 집계 ----------
 const today = () => new Date().toISOString().slice(0, 10);
-const usage = {
-  total: { requests: 0, input: 0, output: 0, costUsd: 0 },
-  day: { date: today(), requests: 0, input: 0, output: 0, costUsd: 0 },
-};
-function rollDay() {
-  if (usage.day.date !== today()) usage.day = { date: today(), requests: 0, input: 0, output: 0, costUsd: 0 };
+const blank = () => ({ requests: 0, input: 0, output: 0, chars: 0, costUsd: 0 });
+const usage = { total: blank(), day: { date: today(), ...blank() }, month: { key: today().slice(0, 7), chars: 0 } };
+function rollPeriods() {
+  if (usage.day.date !== today()) usage.day = { date: today(), ...blank() };
+  if (usage.month.key !== today().slice(0, 7)) usage.month = { key: today().slice(0, 7), chars: 0 };
 }
-function recordUsage(kind, u) {
-  rollDay();
+function recordUsage(kind, model, u) {
+  rollPeriods();
   const input = (u?.input_tokens || 0) + (u?.cache_creation_input_tokens || 0) + (u?.cache_read_input_tokens || 0);
   const output = u?.output_tokens || 0;
-  const price = PRICES[MODEL];
+  const price = PRICES[model];
   const cost = price ? (input * price[0] + output * price[1]) / 1e6 : 0;
   for (const t of [usage.total, usage.day]) {
     t.requests += 1;
@@ -102,11 +119,22 @@ function recordUsage(kind, u) {
     t.output += output;
     t.costUsd += cost;
   }
-  console.log(`[usage] ${kind} in=${input} out=${output} $${cost.toFixed(5)} | 오늘 $${usage.day.costUsd.toFixed(4)} (${usage.day.requests}회)`);
+  console.log(`[usage] ${kind} ${model} in=${input} out=${output} $${cost.toFixed(5)} | 오늘 $${usage.day.costUsd.toFixed(4)} (${usage.day.requests}회)`);
 }
-function overBudget() {
-  rollDay();
-  return DAILY_BUDGET_USD > 0 && usage.day.costUsd >= DAILY_BUDGET_USD;
+function recordChars(n) {
+  rollPeriods();
+  for (const t of [usage.total, usage.day]) {
+    t.requests += 1;
+    t.chars += n;
+  }
+  usage.month.chars += n;
+  console.log(`[usage] text ${ENGINE} chars=${n} | 이번 달 ${usage.month.chars}${MONTHLY_CHAR_LIMIT ? ` / ${MONTHLY_CHAR_LIMIT}` : ""}자`);
+}
+function overBudget(kind) {
+  rollPeriods();
+  if (DAILY_BUDGET_USD > 0 && usage.day.costUsd >= DAILY_BUDGET_USD) return "오늘 사용 한도에 도달했어요. 내일 다시 이용해 주세요.";
+  if (kind === "text" && ENGINE !== "claude" && MONTHLY_CHAR_LIMIT > 0 && usage.month.chars >= MONTHLY_CHAR_LIMIT) return "이번 달 무료 번역 한도에 도달했어요. 다음 달에 다시 이용해 주세요.";
+  return "";
 }
 
 // ---------- 유틸 ----------
@@ -148,9 +176,10 @@ function gate(req, res) {
   }
   return true;
 }
-function gateBudget(res) {
-  if (overBudget()) {
-    sendJson(res, 429, { error: "오늘 사용 한도에 도달했어요. 내일 다시 이용해 주세요.", code: "budget" });
+function gateBudget(res, kind) {
+  const msg = overBudget(kind);
+  if (msg) {
+    sendJson(res, 429, { error: msg, code: "budget" });
     return false;
   }
   return true;
@@ -171,15 +200,70 @@ async function readJson(req) {
   }
 }
 
+class EngineError extends Error {
+  constructor(message, status = 502) {
+    super(message);
+    this.status = status;
+    this.friendly = true;
+  }
+}
+
 function friendlyError(err) {
+  if (err?.friendly) return { status: err.status, message: err.message };
   if (err instanceof Anthropic.AuthenticationError || /Could not resolve authentication/i.test(err?.message || "")) {
     return { status: 500, message: "서버에 Anthropic API 키가 설정되지 않았어요. ANTHROPIC_API_KEY 환경변수를 확인해 주세요." };
   }
   if (err instanceof Anthropic.RateLimitError) return { status: 429, message: "요청이 많아요. 잠시 후 다시 시도해 주세요." };
   if (err instanceof Anthropic.APIConnectionError) return { status: 502, message: "번역 서버에 연결할 수 없어요." };
   if (err instanceof Anthropic.APIError) return { status: 502, message: `번역 요청에 실패했어요 (${err.status ?? "?"}).` };
+  if (err?.name === "TimeoutError") return { status: 504, message: "번역 서버 응답이 너무 늦어요. 잠시 후 다시 시도해 주세요." };
+  if (err instanceof TypeError) return { status: 502, message: "번역 서버에 연결할 수 없어요." };
   return { status: err?.status || 500, message: err?.message || "알 수 없는 오류가 발생했어요." };
 }
+
+// ---------- 무료 번역 엔진 어댑터 (Claude 가 아닌 엔진은 한 번에 결과를 돌려준다) ----------
+const DEEPL_SRC = { ko: "KO", en: "EN", es: "ES", ja: "JA", zh: "ZH" };
+const DEEPL_DST = { ko: "KO", en: "EN-US", es: "ES", ja: "JA", zh: "ZH-HANS" };
+const AZURE_CODE = { ko: "ko", en: "en", es: "es", ja: "ja", zh: "zh-Hans" };
+
+async function postJson(url, headers, body, signal) {
+  return fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify(body),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+  });
+}
+
+async function translateDeepl({ text, from, to, signal }) {
+  if (!DEEPL_KEY) throw new EngineError("서버에 DEEPL_API_KEY가 설정되지 않았어요.", 500);
+  const res = await postJson(DEEPL_URL, { authorization: `DeepL-Auth-Key ${DEEPL_KEY}` }, { text: [text], source_lang: DEEPL_SRC[from], target_lang: DEEPL_DST[to] }, signal);
+  if (!res.ok) {
+    if (res.status === 456) throw new EngineError("DeepL 무료 한도를 모두 사용했어요.", 429);
+    if (res.status === 429) throw new EngineError("요청이 많아요. 잠시 후 다시 시도해 주세요.", 429);
+    if (res.status === 403) throw new EngineError("DeepL API 키가 올바르지 않아요.", 500);
+    throw new EngineError(`번역 요청에 실패했어요 (${res.status}).`);
+  }
+  const data = await res.json();
+  return data.translations?.[0]?.text ?? "";
+}
+
+async function translateAzure({ text, from, to, signal }) {
+  if (!AZURE_KEY) throw new EngineError("서버에 AZURE_TRANSLATOR_KEY가 설정되지 않았어요.", 500);
+  const url = `${AZURE_ENDPOINT}/translate?api-version=3.0&from=${AZURE_CODE[from]}&to=${AZURE_CODE[to]}`;
+  const headers = { "ocp-apim-subscription-key": AZURE_KEY };
+  if (AZURE_REGION) headers["ocp-apim-subscription-region"] = AZURE_REGION;
+  const res = await postJson(url, headers, [{ Text: text }], signal);
+  if (!res.ok) {
+    if (res.status === 401) throw new EngineError("Azure 번역 키가 올바르지 않아요.", 500);
+    if (res.status === 403 || res.status === 429) throw new EngineError("Azure 무료 한도를 모두 사용했거나 요청이 너무 많아요.", 429);
+    throw new EngineError(`번역 요청에 실패했어요 (${res.status}).`);
+  }
+  const data = await res.json();
+  return data?.[0]?.translations?.[0]?.text ?? "";
+}
+
+const ENGINES = { deepl: translateDeepl, azure: translateAzure };
 
 // 모델이 돌려준 JSON(코드펜스가 섞여도 허용)을 안전한 구조로 정리
 function parseBlocks(raw) {
@@ -209,7 +293,7 @@ function parseBlocks(raw) {
 
 // ---------- 핸들러 ----------
 async function handleTranslate(req, res) {
-  if (!gate(req, res) || !gateBudget(res)) return;
+  if (!gate(req, res) || !gateBudget(res, "text")) return;
   if (rateLimited(req, "text")) return sendJson(res, 429, { error: "요청이 너무 잦아요. 잠시 후 다시 시도해 주세요." });
   const { text, from, to } = await readJson(req);
   if (typeof text !== "string" || !text.trim()) return sendJson(res, 400, { error: "번역할 텍스트가 없어요." });
@@ -217,18 +301,11 @@ async function handleTranslate(req, res) {
   if (!LANG_NAMES[from] || !LANG_NAMES[to]) return sendJson(res, 400, { error: "지원하지 않는 언어예요." });
   if (from === to) return sendJson(res, 200, { same: true });
 
-  // 클라이언트가 연결을 끊으면(새 입력으로 이전 요청 취소 등) 모델 호출도 즉시 중단
+  // 클라이언트가 연결을 끊으면(새 입력으로 이전 요청 취소 등) 번역 호출도 즉시 중단
   const controller = new AbortController();
   res.on("close", () => {
     if (!res.writableEnded) controller.abort();
   });
-
-  const params = baseParams({
-    max_tokens: 2048,
-    system: textSystemPrompt(from, to),
-    messages: [{ role: "user", content: `<text>\n${text}\n</text>` }],
-  });
-  const opts = { signal: controller.signal };
 
   let started = false;
   const write = (obj) => {
@@ -244,12 +321,26 @@ async function handleTranslate(req, res) {
   };
 
   try {
-    const stream = USE_FALLBACKS ? client.beta.messages.stream(params, opts) : client.messages.stream(params, opts);
+    if (ENGINES[ENGINE]) {
+      const out = await ENGINES[ENGINE]({ text, from, to, signal: controller.signal });
+      recordChars(text.length);
+      write({ t: out });
+      write({ done: true });
+      return res.end();
+    }
+
+    const params = baseParams(MODEL, {
+      max_tokens: 2048,
+      system: textSystemPrompt(from, to),
+      messages: [{ role: "user", content: `<text>\n${text}\n</text>` }],
+    });
+    const opts = { signal: controller.signal };
+    const stream = useFallbacks(MODEL) ? client.beta.messages.stream(params, opts) : client.messages.stream(params, opts);
     for await (const event of stream) {
       if (event.type === "content_block_delta" && event.delta.type === "text_delta") write({ t: event.delta.text });
     }
     const final = await stream.finalMessage();
-    recordUsage("text", final.usage);
+    recordUsage("text", MODEL, final.usage);
     if (final.stop_reason === "refusal") write({ error: "이 내용은 번역할 수 없어요." });
     else write({ done: true });
     res.end();
@@ -264,7 +355,7 @@ async function handleTranslate(req, res) {
 }
 
 async function handleTranslateImage(req, res) {
-  if (!gate(req, res) || !gateBudget(res)) return;
+  if (!gate(req, res) || !gateBudget(res, "image")) return;
   if (rateLimited(req, "image")) return sendJson(res, 429, { error: "사진 번역 요청이 너무 잦아요. 잠시 후 다시 시도해 주세요." });
   const { image, to } = await readJson(req);
   if (!LANG_NAMES[to]) return sendJson(res, 400, { error: "지원하지 않는 언어예요." });
@@ -277,7 +368,7 @@ async function handleTranslateImage(req, res) {
   });
 
   try {
-    const params = baseParams({
+    const params = baseParams(IMAGE_MODEL, {
       max_tokens: 6000,
       system: imageSystemPrompt(to),
       messages: [
@@ -291,8 +382,8 @@ async function handleTranslateImage(req, res) {
       ],
     });
     const opts = { signal: controller.signal };
-    const message = USE_FALLBACKS ? await client.beta.messages.create(params, opts) : await client.messages.create(params, opts);
-    recordUsage("image", message.usage);
+    const message = useFallbacks(IMAGE_MODEL) ? await client.beta.messages.create(params, opts) : await client.messages.create(params, opts);
+    recordUsage("image", IMAGE_MODEL, message.usage);
 
     if (message.stop_reason === "refusal") return sendJson(res, 422, { error: "이 이미지는 번역할 수 없어요." });
     const raw = message.content.filter((b) => b.type === "text").map((b) => b.text).join("");
@@ -350,12 +441,12 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST" && pathname === "/api/translate") return await handleTranslate(req, res);
     if (req.method === "POST" && pathname === "/api/translate-image") return await handleTranslateImage(req, res);
     if (req.method === "GET" && (pathname === "/api/health" || pathname === "/healthz")) {
-      return sendJson(res, 200, { ok: true, model: MODEL, needsCode: Boolean(ACCESS_CODE) });
+      return sendJson(res, 200, { ok: true, engine: ENGINE, model: ENGINE === "claude" ? MODEL : null, needsCode: Boolean(ACCESS_CODE), interimMs: INTERIM_MS });
     }
     if (req.method === "GET" && pathname === "/api/usage") {
       if (!gate(req, res)) return;
-      rollDay();
-      return sendJson(res, 200, { model: MODEL, priced: Boolean(PRICES[MODEL]), dailyBudgetUsd: DAILY_BUDGET_USD || null, ...usage });
+      rollPeriods();
+      return sendJson(res, 200, { engine: ENGINE, model: MODEL, imageModel: IMAGE_MODEL, priced: Boolean(PRICES[MODEL]), dailyBudgetUsd: DAILY_BUDGET_USD || null, monthlyCharLimit: MONTHLY_CHAR_LIMIT || null, ...usage });
     }
     if (req.method === "GET" || req.method === "HEAD") return await serveStatic(req, res);
     sendJson(res, 405, { error: "method not allowed" });
@@ -367,5 +458,5 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   console.log(`번역 앱 실행 중: http://localhost:${PORT}`);
-  console.log(`  model=${MODEL}  접근코드=${ACCESS_CODE ? "사용" : "없음(공개 배포 시 ACCESS_CODE 설정 권장)"}  일일예산=${DAILY_BUDGET_USD ? "$" + DAILY_BUDGET_USD : "제한 없음"}`);
+  console.log(`  engine=${ENGINE}${ENGINE === "claude" ? ` model=${MODEL}` : ` 사진모델=${IMAGE_MODEL}`}  접근코드=${ACCESS_CODE ? "사용" : "없음(공개 배포 시 ACCESS_CODE 설정 권장)"}  일일예산=${DAILY_BUDGET_USD ? "$" + DAILY_BUDGET_USD : "제한 없음"}`);
 });

@@ -12,13 +12,25 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
+      # --- 번역 엔진 선택 -------------------------------------------------------------
+      # (A) 기본: Claude Haiku — 1시간 연속 사용에 약 $0.10. ANTHROPIC_API_KEY 만 있으면 됨.
+      # (B) 무료: TRANSLATE_ENGINE=deepl (또는 azure) + 해당 키. 이 경우 ANTHROPIC_API_KEY 는 사진 번역에만 쓰이며,
+      #     비워 두면 사진 번역만 꺼지고 나머지(실시간·대화·텍스트)는 전부 무료로 동작합니다.
+      - key: TRANSLATE_ENGINE
+        value: claude            # claude | deepl | azure
       - key: ANTHROPIC_API_KEY   # 대시보드에서 직접 입력 (저장소에 올리지 마세요)
         sync: false
+      - key: DEEPL_API_KEY       # TRANSLATE_ENGINE=deepl 일 때. 무료 키는 ":fx" 로 끝남
+        sync: false
+      - key: AZURE_TRANSLATOR_KEY     # TRANSLATE_ENGINE=azure 일 때
+        sync: false
+      - key: AZURE_TRANSLATOR_REGION  # Azure 리소스 지역 (예: koreacentral)
+        sync: false
+      # --- 보호 장치 -------------------------------------------------------------------
       - key: ACCESS_CODE         # 휴대폰에서 처음 열 때 입력할 비밀 코드 (공개 URL 남용 방지)
         sync: false
-      - key: DAILY_BUDGET_USD    # 하루 추정 비용이 이 값을 넘으면 번역 중단
-        value: "3"
+      - key: DAILY_BUDGET_USD    # Claude 사용 시 하루 추정 비용이 이 값을 넘으면 번역 중단
+        value: "1"
       - key: TRUST_PROXY
         value: "1"
-      # - key: TRANSLATE_MODEL   # 기본 claude-opus-5-5. 더 빠르고 훨씬 저렴한 claude-haiku-5-5 로 바꾸려면 주석 해제
-      #   value: claude-haiku-5-5
+      # - key: TRANSLATE_MODEL   # 기본 claude-haiku-5-5. 품질을 더 원하면 claude-sonnet-5-5 / claude-opus-5-5

@@ -42,18 +42,42 @@ GitHub Pages 같은 정적 호스팅에는 서버가 없어서 올릴 수 없습
 
 | 이름 | 기본값 | 설명 |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | - | Claude API 키 (서버에만 저장, 브라우저로 나가지 않음) |
+| `TRANSLATE_ENGINE` | `claude` | 텍스트·음성 번역 엔진: `claude` / `deepl`(무료) / `azure`(무료) |
+| `ANTHROPIC_API_KEY` | - | Claude API 키. `claude` 엔진과 **사진 번역**에 필요 (서버에만 저장) |
+| `TRANSLATE_MODEL` | `claude-haiku-5-5` | Claude 모델. 품질을 더 원하면 `claude-sonnet-5-5` / `claude-opus-5-5` |
+| `IMAGE_MODEL` | `TRANSLATE_MODEL` | 사진 번역에 쓸 Claude 모델 |
+| `DEEPL_API_KEY` | - | DeepL API 키 (무료 키는 `:fx`로 끝남) |
+| `AZURE_TRANSLATOR_KEY`, `AZURE_TRANSLATOR_REGION` | - | Azure AI Translator 키와 지역 |
+| `MONTHLY_CHAR_LIMIT` | deepl 450000 / azure 1800000 | 무료 엔진의 월 글자 수 한도 (무료 한도 직전에 멈춤) |
 | `ACCESS_CODE` | 없음 | 설정하면 모든 API 호출에 이 코드가 필요. 공개 URL이면 **반드시 설정** |
-| `DAILY_BUDGET_USD` | 제한 없음 | 하루 추정 비용이 넘으면 번역 중단 (서버 재시작 시 0부터 다시 집계) |
-| `TRANSLATE_MODEL` | `claude-opus-5-5` | `claude-haiku-5-5`(빠르고 약 40배 저렴) / `claude-sonnet-5-5` |
-| `PORT` | `3000` | 서버 포트 |
-| `TRUST_PROXY` | - | 프록시(Render 등) 뒤에서 실제 IP로 속도 제한을 하려면 `1` |
+| `DAILY_BUDGET_USD` | 제한 없음 | Claude 하루 추정 비용 한도 (서버 재시작 시 0부터 다시 집계) |
+| `PORT`, `TRUST_PROXY` | `3000`, - | 포트 / 프록시(Render 등) 뒤에서 실제 IP로 속도 제한하려면 `1` |
 
 ## 비용
 
-- 음성 인식·음성 읽기는 **브라우저 내장 기능**이라 서버 비용이 없습니다. 비용은 번역(Claude API 토큰)과 호스팅뿐입니다.
-- `GET /api/usage` (접근 코드 헤더 `x-access-code` 필요)로 오늘/누적 토큰 사용량과 추정 비용을 볼 수 있고, 서버 로그에도 요청마다 `[usage]`가 찍힙니다.
-- 모델 가격은 `server.js`의 `PRICES`에 있습니다. 모델을 바꾸면 같이 갱신하세요.
+음성 인식·음성 읽기는 브라우저 내장 기능이라 서버 비용이 없습니다. 비용은 **번역**과 **호스팅**뿐입니다.
+
+| 구성 | 텍스트·음성·대화 | 사진 | 월 비용(매일 1시간 + 사진 5장 가정) |
+|---|---|---|---|
+| Claude Opus 5.5 | 약 $4~12/시간 | 장당 약 $0.02 | $120~360 |
+| **Claude Haiku 5.5 (기본)** | 약 $0.10/시간 | 장당 약 $0.0006 | 약 $3 |
+| **DeepL 무료 + 사진은 Haiku** | 무료 (월 50만 자 ≈ 연속 18시간) | 장당 약 1원 | 약 $0.1 |
+| **Azure 무료 + 사진은 Haiku** | 무료 (월 200만 자 ≈ 연속 70시간) | 장당 약 1원 | 약 $0.1 |
+| DeepL/Azure 무료 + 사진 기능 끔 | 무료 | 사용 불가 | $0 |
+
+- 수치는 문장 1개 ≈ 요청 9회(말하는 도중 번역 포함)로 잡은 **추정치**입니다. `GET /api/usage`(헤더 `x-access-code`)와 서버 로그의 `[usage]` 줄에서 실제 사용량을 볼 수 있습니다.
+- 무료 엔진은 글자 수로 한도가 정해져서 말하는 도중 번역 요청 간격을 1.5초로 넓힙니다 (Claude는 0.6초). 그래서 실시간 표시는 Claude보다 약간 덜 매끄럽습니다.
+- 호스팅: 내 PC + `cloudflared` 터널은 무료, Render 무료 플랜은 15분 무요청 시 잠들고(재기동 약 1분) 항상 켜 두려면 월 $7.
+
+### 무료 엔진 설정
+```bash
+# DeepL 무료 (https://www.deepl.com/pro-api 에서 "API Free" 가입 → 키 발급)
+TRANSLATE_ENGINE=deepl DEEPL_API_KEY=xxxxxxxx:fx ACCESS_CODE=내코드 npm start
+
+# Azure AI Translator 무료(F0)
+TRANSLATE_ENGINE=azure AZURE_TRANSLATOR_KEY=... AZURE_TRANSLATOR_REGION=koreacentral ACCESS_CODE=내코드 npm start
+```
+`ANTHROPIC_API_KEY`를 함께 넣으면 사진 번역이 켜지고, 없으면 사진 탭만 오류 메시지가 나옵니다.
 
 ## 구성
 
@@ -81,7 +105,7 @@ translator/
 
 - **실시간**: 음성 인식의 중간 결과를 250ms 디바운스(최소 600ms 간격)로 번역 요청 → 스트리밍으로 표시, 새 입력이 오면 이전 요청 취소(서버도 모델 호출 중단). 문장이 확정되면 직전 중간 번역과 같을 때 재요청 없이 재사용.
 - **대화**: 아래(나, 원문 언어) / 위(상대, 번역 언어, 180° 회전). 각자 자기 마이크를 누르면 상대 화면에 실시간 번역이 뜨고, 마이크를 누르면 말하는 사람이 전환됩니다. 번역 읽기를 켜면 읽는 동안 마이크를 잠시 멈춰 스피커 소리를 다시 인식하지 않습니다.
-- **사진**: 긴 변 1600px로 축소 → Claude가 글자를 인식해 블록별 번역과 위치(0~1000 정규화 좌표)를 반환 → 클라이언트가 사진 위에 박스를 그리고, 박스 아래 배경색을 샘플링해 자연스럽게 덮고 글자 크기를 박스에 맞춤. "원본 보기" 버튼으로 오버레이를 끌 수 있고, 위치를 못 얻은 경우엔 아래 목록으로만 표시합니다.
+- **사진**(항상 Claude 비전 사용): 긴 변 1600px로 축소 → Claude가 글자를 인식해 블록별 번역과 위치(0~1000 정규화 좌표)를 반환 → 클라이언트가 사진 위에 박스를 그리고, 박스 아래 배경색을 샘플링해 자연스럽게 덮고 글자 크기를 박스에 맞춤. "원본 보기" 버튼으로 오버레이를 끌 수 있고, 위치를 못 얻은 경우엔 아래 목록으로만 표시합니다.
 
 ## 알려진 한계
 

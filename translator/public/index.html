@@ -3,8 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#1d6bff">
   <title>번역</title>
+  <meta name="description" content="실시간 음성·대화·텍스트·사진 번역 (한국어, 영어, 스페인어, 일본어, 중국어)">
+  <meta name="theme-color" content="#1d6bff">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="번역">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="/css/style.css">
 </head>
 <body data-tab="live">
@@ -20,8 +28,14 @@
     </div>
   </header>
 
+  <div id="install-banner" class="install-banner" hidden>
+    <span id="install-text">홈 화면에 설치하면 앱처럼 바로 열 수 있어요.</span>
+    <button id="install-go" class="chip" type="button">설치</button>
+    <button id="install-close" class="x-btn" type="button" aria-label="닫기">×</button>
+  </div>
+
   <main>
-    <!-- 실시간 (음성) -->
+    <!-- 실시간 (통역: 말하면 번역) -->
     <section id="tab-live" class="tab">
       <div class="stage" aria-live="polite">
         <p id="live-src" class="stage-src"></p>
@@ -29,6 +43,30 @@
         <p id="live-empty" class="empty">마이크를 누르고 말해 보세요.<br>말하는 동안 번역이 실시간으로 나타나요.</p>
       </div>
       <ul id="history" class="history"></ul>
+    </section>
+
+    <!-- 대화 (두 사람이 마주 보고 번갈아) -->
+    <section id="tab-convo" class="tab convo" hidden>
+      <div id="cv-b" class="cv-panel flip">
+        <div class="cv-head"><span id="cv-b-lang" class="cv-lang"></span></div>
+        <div id="cv-b-list" class="cv-list"></div>
+        <p id="cv-b-live" class="cv-live" aria-live="polite"></p>
+        <button id="cv-b-mic" class="mic small" type="button" aria-pressed="false" aria-label="상대 마이크">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v4"/></svg>
+        </button>
+      </div>
+      <div class="cv-bar">
+        <label class="toggle"><input id="cv-auto-speak" type="checkbox"><span>번역 읽어 주기</span></label>
+        <button id="cv-clear" class="chip" type="button">대화 지우기</button>
+      </div>
+      <div id="cv-a" class="cv-panel">
+        <div class="cv-head"><span id="cv-a-lang" class="cv-lang"></span></div>
+        <div id="cv-a-list" class="cv-list"></div>
+        <p id="cv-a-live" class="cv-live" aria-live="polite"></p>
+        <button id="cv-a-mic" class="mic small" type="button" aria-pressed="false" aria-label="내 마이크">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v4"/></svg>
+        </button>
+      </div>
     </section>
 
     <!-- 텍스트 -->
@@ -56,8 +94,12 @@
     <section id="tab-photo" class="tab" hidden>
       <div class="viewfinder" id="viewfinder">
         <video id="cam" playsinline muted autoplay></video>
-        <img id="shot" alt="촬영한 사진" hidden>
+        <div id="shot-frame" class="shot-frame" hidden>
+          <img id="shot" alt="촬영한 사진">
+          <div id="overlay" class="overlay"></div>
+        </div>
         <p id="cam-msg" class="cam-msg" hidden></p>
+        <button id="ov-toggle" class="chip ov-toggle" type="button" hidden>원본 보기</button>
         <div id="busy" class="busy" hidden><span class="spinner"></span>번역 중…</div>
       </div>
       <div class="photo-actions">
@@ -82,6 +124,23 @@
         </div>
       </div>
     </section>
+
+    <!-- 기록 -->
+    <section id="tab-history" class="tab" hidden>
+      <h1 class="page-title">번역 기록</h1>
+      <div class="hist-tools">
+        <input id="hist-search" type="search" placeholder="기록 검색" aria-label="기록 검색">
+        <label class="toggle"><input id="hist-star-only" type="checkbox"><span>★만</span></label>
+        <button id="hist-clear" class="chip" type="button">비우기</button>
+      </div>
+      <ul id="hist-list" class="history"></ul>
+      <p id="hist-empty" class="empty" hidden>저장된 기록이 없어요.</p>
+      <div class="card settings">
+        <button id="install-btn" class="btn secondary" type="button" hidden>홈 화면에 앱 설치</button>
+        <button id="change-code" class="btn secondary" type="button" hidden>접근 코드 변경</button>
+        <p class="muted">기록은 이 기기의 브라우저에만 저장돼요 (최대 500개, ★는 우선 보존).</p>
+      </div>
+    </section>
   </main>
 
   <!-- 실시간 탭 전용 마이크 독 -->
@@ -90,13 +149,17 @@
     <button id="mic" class="mic" type="button" aria-pressed="false" aria-label="마이크 켜기">
       <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v4"/></svg>
     </button>
-    <button id="clear-history" class="chip" type="button">기록 지우기</button>
+    <button id="clear-history" class="chip" type="button">화면 지우기</button>
   </div>
 
   <nav class="tabbar" role="tablist">
     <button class="tab-btn" role="tab" data-tab="live" aria-selected="true" type="button">
       <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h3l3-8 4 16 3-8h5"/></svg>
       <span>실시간</span>
+    </button>
+    <button class="tab-btn" role="tab" data-tab="convo" aria-selected="false" type="button">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h11a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H9l-4 3v-3H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M19 9h1a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-1v3l-3-3h-4"/></svg>
+      <span>대화</span>
     </button>
     <button class="tab-btn" role="tab" data-tab="text" aria-selected="false" type="button">
       <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg>
@@ -106,7 +169,24 @@
       <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
       <span>사진</span>
     </button>
+    <button class="tab-btn" role="tab" data-tab="history" aria-selected="false" type="button">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      <span>기록</span>
+    </button>
   </nav>
+
+  <dialog id="access-dialog" class="dialog">
+    <form id="access-form" method="dialog">
+      <h2>접근 코드</h2>
+      <p class="muted">이 번역 서비스는 접근 코드가 필요해요.</p>
+      <input id="access-input" type="password" autocomplete="current-password" placeholder="접근 코드" aria-label="접근 코드">
+      <p id="access-error" class="error-text" hidden>코드가 맞지 않아요. 다시 입력해 주세요.</p>
+      <div class="dialog-actions">
+        <button class="btn secondary" value="cancel" type="submit" formnovalidate>취소</button>
+        <button class="btn primary" value="ok" type="submit">확인</button>
+      </div>
+    </form>
+  </dialog>
 
   <div id="toast" class="toast" role="status" hidden></div>
 

@@ -10,6 +10,14 @@ export function onSpeakingChange(fn) {
 }
 const notify = () => listeners.forEach((fn) => fn(pending > 0));
 
+/** iOS Safari 는 사용자 터치 안에서 한 번 소리를 재생해야 이후 자동 읽기가 허용된다 → 마이크 버튼 터치 때 호출 */
+export function unlockSpeech() {
+  if (!("speechSynthesis" in window)) return;
+  const u = new SpeechSynthesisUtterance("");
+  u.volume = 0;
+  window.speechSynthesis.speak(u);
+}
+
 export function speak(text, langCode) {
   if (!text || !("speechSynthesis" in window)) return;
   const u = new SpeechSynthesisUtterance(text);

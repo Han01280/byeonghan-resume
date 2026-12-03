@@ -1,15 +1,11 @@
-// 실시간 음성 번역
-//
-// 흐름: 마이크 → SpeechRecognition(중간 결과 interim / 확정 결과 final)
-//   · interim: 말하는 도중 250ms 디바운스로 번역 요청, 새 입력이 오면 이전 요청은 취소 (스트리밍으로 즉시 표시)
-//   · final  : 기록 카드로 확정, 번역 후 (선택 시) 자동 읽기
-// 자동 읽기 중에는 스피커 소리를 다시 인식하지 않도록 마이크를 잠시 멈춘다.
+// 실시간 음성 번역 (통역 모드: 한쪽이 말하고 → 번역을 본다)
+//   interim(말하는 중) → 스트리밍 번역을 즉시 표시 / final(문장 확정) → 기록 카드로 확정
 import { LANGS } from "./languages.js";
-import { streamTranslate, isAbort } from "./api.js";
-import { speak, stopSpeaking, onSpeakingChange, copyText } from "./speech.js";
-
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const INTERIM_DEBOUNCE_MS = 250;
+import { streamTranslate } from "./api.js";
+import { speak, stopSpeaking, onSpeakingChange, copyText, unlockSpeech } from "./speech.js";
+import { createRecognizer, speechSupported } from "./recognizer.js";
+import { createInterim } from "./interim.js";
+import { addEntry, updateEntry } from "./history.js";
 
 export function initLive({ getLangs, toast }) {
   const $ = (id) => document.getElementById(id);
@@ -19,145 +15,58 @@ export function initLive({ getLangs, toast }) {
   const historyEl = $("history");
   const autoSpeak = $("auto-speak");
 
-  let wanted = false; // 사용자가 마이크를 켜 둔 상태
-  let rec = null;
-  let speaking = false; // TTS 재생 중이면 인식 일시정지
-  let restartTimer = null;
+  const interim = createInterim({
+    onDst: (t) => (liveDst.textContent = t),
+    onError: (err) => toast(err.message),
+  });
 
-  // interim 번역 상태
-  let interimTimer = null;
-  let interimCtl = null;
-  let interimSeq = 0;
-  let interimCache = { src: "", dst: "", done: false };
+  const recognizer = createRecognizer({
+    onInterim(text) {
+      liveSrc.textContent = text;
+      if (!text) {
+        liveDst.textContent = "";
+        interim.cancel();
+        return;
+      }
+      const { from, to } = getLangs();
+      interim.update(text, from, to);
+    },
+    onFinal: (text) => commit(text),
+    onError(code) {
+      if (code === "network") toast("음성 인식 서버에 연결할 수 없어요. 네트워크를 확인해 주세요.");
+      else if (code === "audio-capture") toast("마이크를 찾을 수 없어요.");
+      else toast("마이크 권한이 필요해요. 브라우저 설정에서 마이크를 허용해 주세요.");
+    },
+    onStop: () => setMicUi(false),
+  });
 
-  // ---------- 마이크 UI ----------
   function setMicUi(on) {
     micBtn.setAttribute("aria-pressed", String(on));
     micBtn.setAttribute("aria-label", on ? "마이크 끄기" : "마이크 켜기");
   }
 
-  // ---------- 음성 인식 ----------
-  function startRecognition() {
-    clearTimeout(restartTimer);
-    if (!wanted || speaking) return;
-    stopRecognition();
+  function startMic() {
     const { from } = getLangs();
-    rec = new SR();
-    rec.lang = LANGS[from].speech;
-    rec.continuous = true;
-    rec.interimResults = true;
-
-    rec.onresult = (e) => {
-      let interim = "";
-      const joiner = LANGS[from].spaced ? " " : "";
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const r = e.results[i];
-        const text = r[0].transcript.trim();
-        if (r.isFinal) commit(text, from);
-        else interim += (interim ? joiner : "") + text;
-      }
-      showInterim(interim);
-    };
-    rec.onerror = (e) => {
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-        wanted = false;
-        setMicUi(false);
-        toast("마이크 권한이 필요해요. 브라우저 주소창에서 마이크를 허용해 주세요.");
-      } else if (e.error === "network") {
-        toast("음성 인식 서버에 연결할 수 없어요. 네트워크를 확인해 주세요.");
-      } else if (e.error === "audio-capture") {
-        wanted = false;
-        setMicUi(false);
-        toast("마이크를 찾을 수 없어요.");
-      }
-      // no-speech / aborted 는 무시 (onend 에서 자동 재시작)
-    };
-    rec.onend = () => {
-      // Chrome 은 침묵이 이어지면 스스로 종료하므로, 켜 둔 상태면 다시 시작
-      if (wanted && !speaking) restartTimer = setTimeout(startRecognition, 250);
-    };
-    try {
-      rec.start();
-    } catch {
-      /* 이미 시작된 경우 */
-    }
+    recognizer.start(LANGS[from].speech, LANGS[from].spaced);
+    setMicUi(true);
+  }
+  function stopMic() {
+    recognizer.stop();
+    stopSpeaking();
+    interim.cancel();
+    clearStage();
+    setMicUi(false);
   }
 
-  function stopRecognition() {
-    if (!rec) return;
-    const old = rec;
-    rec = null;
-    old.onend = old.onresult = old.onerror = null;
-    try {
-      old.abort();
-    } catch {
-      /* noop */
-    }
-  }
-
-  function toggleMic() {
-    if (!SR) {
+  micBtn.addEventListener("click", () => {
+    if (!speechSupported) {
       toast("이 브라우저는 음성 인식을 지원하지 않아요. Chrome, Edge, Safari를 사용해 주세요.");
       return;
     }
-    wanted = !wanted;
-    setMicUi(wanted);
-    if (wanted) {
-      startRecognition();
-    } else {
-      clearTimeout(restartTimer);
-      stopRecognition();
-      stopSpeaking();
-      cancelInterim();
-      clearStage();
-    }
-  }
-
-  // ---------- 중간 결과(interim) 번역 ----------
-  function showInterim(text) {
-    liveSrc.textContent = text;
-    if (!text) {
-      liveDst.textContent = "";
-      cancelInterim();
-      return;
-    }
-    clearTimeout(interimTimer);
-    interimTimer = setTimeout(() => runInterim(text), INTERIM_DEBOUNCE_MS);
-  }
-
-  function runInterim(text) {
-    if (text === interimCache.src) return;
-    interimCtl?.abort();
-    const ctl = (interimCtl = new AbortController());
-    const seq = ++interimSeq;
-    const { from, to } = getLangs();
-    interimCache = { src: text, dst: "", done: false };
-    streamTranslate({
-      text,
-      from,
-      to,
-      signal: ctl.signal,
-      onDelta: (t) => {
-        if (seq !== interimSeq) return;
-        interimCache.dst = t;
-        liveDst.textContent = t;
-      },
-    })
-      .then(() => {
-        if (seq === interimSeq) interimCache.done = true;
-      })
-      .catch((err) => {
-        if (!isAbort(err) && seq === interimSeq) toast(err.message);
-      });
-  }
-
-  function cancelInterim() {
-    clearTimeout(interimTimer);
-    interimCtl?.abort();
-    interimCtl = null;
-    interimSeq++;
-    interimCache = { src: "", dst: "", done: false };
-  }
+    unlockSpeech();
+    if (recognizer.active) stopMic();
+    else startMic();
+  });
 
   function clearStage() {
     liveSrc.textContent = "";
@@ -165,19 +74,15 @@ export function initLive({ getLangs, toast }) {
   }
 
   // ---------- 확정 문장 → 기록 카드 ----------
-  function commit(text, from) {
-    if (!text) return;
-    const { to } = getLangs();
-    // 방금 끝난 interim 번역과 같은 문장이면 재요청 없이 재사용
-    const reuse = interimCache.done && interimCache.src === text ? interimCache.dst : null;
-    cancelInterim();
+  function commit(text) {
+    const { from, to } = getLangs();
+    const reuse = interim.take(text, from, to);
     clearStage();
 
     const card = addCard(text, to);
-    if (reuse) return finishCard(card, reuse, to);
-
-    streamTranslate({ text, from, to, onDelta: (t) => setCardText(card, t) })
-      .then((full) => finishCard(card, full, to))
+    if (reuse) return finishCard(card, reuse, text, from, to);
+    streamTranslate({ text, from, to, onDelta: (t) => (card.querySelector(".hist-dst").textContent = t) })
+      .then((full) => finishCard(card, full, text, from, to))
       .catch((err) => failCard(card, err.message));
   }
 
@@ -195,23 +100,20 @@ export function initLive({ getLangs, toast }) {
     return li;
   }
 
-  function setCardText(card, text) {
-    card.querySelector(".hist-dst").textContent = text;
-  }
-
-  function finishCard(card, text, to) {
-    const dst = card.querySelector(".hist-dst");
-    dst.classList.remove("pending");
-    dst.textContent = text;
+  function finishCard(card, dst, src, from, to) {
+    const el = card.querySelector(".hist-dst");
+    el.classList.remove("pending");
+    el.textContent = dst;
     card.querySelector(".hist-actions").hidden = false;
-    if (autoSpeak.checked) speak(text, to);
+    addEntry({ kind: "live", from, to, src, dst });
+    if (autoSpeak.checked) speak(dst, to);
   }
 
   function failCard(card, message) {
-    const dst = card.querySelector(".hist-dst");
-    dst.classList.remove("pending");
-    dst.classList.add("error");
-    dst.textContent = message;
+    const el = card.querySelector(".hist-dst");
+    el.classList.remove("pending");
+    el.classList.add("error");
+    el.textContent = message;
   }
 
   historyEl.addEventListener("click", async (e) => {
@@ -223,30 +125,23 @@ export function initLive({ getLangs, toast }) {
     else toast((await copyText(text)) ? "복사했어요." : "복사에 실패했어요.");
   });
 
-  $("clear-history").addEventListener("click", () => {
-    historyEl.replaceChildren();
-  });
+  $("clear-history").addEventListener("click", () => historyEl.replaceChildren());
 
-  // ---------- TTS 중에는 마이크 일시정지 ----------
+  // 번역문 읽는 동안에는 마이크를 잠시 멈춘다
   onSpeakingChange((busy) => {
-    speaking = busy;
-    if (busy) stopRecognition();
-    else if (wanted) startRecognition();
+    if (!recognizer.active) return;
+    if (busy) recognizer.pause();
+    else recognizer.resume();
   });
-
-  micBtn.addEventListener("click", toggleMic);
 
   return {
-    /** 언어가 바뀌면 호출: 인식 언어를 새로 적용 */
     onLanguageChange() {
-      cancelInterim();
+      interim.cancel();
       clearStage();
-      if (wanted) startRecognition();
+      if (recognizer.active) startMic(); // 새 인식 언어로 다시 시작
     },
-    /** 다른 탭으로 이동하면 마이크를 끈다 */
     onLeave() {
-      if (!wanted) return;
-      toggleMic();
+      if (recognizer.active) stopMic();
     },
   };
 }

@@ -1,6 +1,7 @@
 // 텍스트 번역: 입력과 동시에 번역 (디바운스 + 이전 요청 취소 + 스트리밍 표시)
 import { streamTranslate, isAbort } from "./api.js";
 import { speak, copyText } from "./speech.js";
+import { addEntry, updateEntry } from "./history.js";
 
 export function initText({ getLangs, toast }) {
   const $ = (id) => document.getElementById(id);
@@ -11,6 +12,7 @@ export function initText({ getLangs, toast }) {
   let timer = null;
   let ctl = null;
   let seq = 0;
+  let entryId = null; // 같은 입력 세션에서는 기록 한 줄을 계속 갱신 (지우기 전까지)
 
   function run() {
     ctl?.abort();
@@ -19,6 +21,7 @@ export function initText({ getLangs, toast }) {
     if (!text) {
       out.textContent = "";
       status.textContent = "";
+      entryId = null;
       return;
     }
     const { from, to } = getLangs();
@@ -33,8 +36,11 @@ export function initText({ getLangs, toast }) {
         if (mySeq === seq) out.textContent = t;
       },
     })
-      .then(() => {
-        if (mySeq === seq) status.textContent = "";
+      .then((full) => {
+        if (mySeq !== seq) return;
+        status.textContent = "";
+        if (entryId) updateEntry(entryId, { from, to, src: text, dst: full, ts: Date.now() });
+        else entryId = addEntry({ kind: "text", from, to, src: text, dst: full });
       })
       .catch((err) => {
         if (isAbort(err) || mySeq !== seq) return;

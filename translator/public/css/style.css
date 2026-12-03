@@ -11,6 +11,7 @@
   --radius: 16px;
   --tabbar-h: 60px;
   --dock-h: 96px;
+  --topbar-h: 66px;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -26,7 +27,7 @@
 }
 
 * { box-sizing: border-box; }
-html, body { height: 100%; }
+html, body { height: 100%; overscroll-behavior-y: none; }
 body {
   margin: 0;
   background: var(--bg);
@@ -35,7 +36,8 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 [hidden] { display: none !important; }
-button, select, textarea { font: inherit; color: inherit; }
+button, select, textarea, input { font: inherit; color: inherit; }
+button, select, label, summary { touch-action: manipulation; }
 button { cursor: pointer; }
 
 /* 상단 언어 바 */
@@ -138,7 +140,7 @@ body[data-tab="live"] .mic-dock { display: flex; }
   position: relative; width: 100%; aspect-ratio: 3 / 4; max-height: 62vh; background: #000;
   border-radius: var(--radius); overflow: hidden; display: grid; place-items: center;
 }
-.viewfinder video, .viewfinder img { width: 100%; height: 100%; object-fit: contain; }
+.viewfinder video { width: 100%; height: 100%; object-fit: contain; }
 .cam-msg { position: absolute; inset: 0; margin: 0; padding: 24px; display: grid; place-items: center; text-align: center; color: #cfd6e2; }
 .busy {
   position: absolute; inset: 0; display: flex; gap: 10px; align-items: center; justify-content: center;
@@ -173,3 +175,78 @@ body[data-tab="live"] .mic-dock { display: flex; }
   position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tabbar-h) + var(--dock-h) + 20px);
   z-index: 30; max-width: min(92vw, 520px); background: #1f2430; color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; text-align: center;
 }
+
+/* ---------- 사진 오버레이 ---------- */
+.shot-frame { position: relative; flex: none; }
+.shot-frame img { display: block; width: 100%; height: 100%; }
+.overlay { position: absolute; inset: 0; }
+.ov-box {
+  position: absolute; display: flex; align-items: center; justify-content: center; text-align: center;
+  padding: 1px 3px; overflow: hidden; border-radius: 4px; line-height: 1.15; font-weight: 700;
+  word-break: break-word; background: rgba(255, 255, 255, 0.92); color: #111;
+}
+.ov-toggle { position: absolute; top: 10px; right: 10px; z-index: 2; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); }
+
+/* ---------- 대화 모드 ---------- */
+body[data-tab="convo"] main { padding: 8px 8px calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 8px); }
+.tab.convo { height: calc(100dvh - var(--topbar-h) - env(safe-area-inset-top) - var(--tabbar-h) - env(safe-area-inset-bottom) - 16px); gap: 6px; }
+.cv-panel {
+  flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); position: relative;
+}
+.cv-panel.flip { transform: rotate(180deg); }          /* 맞은편 사람이 읽도록 180° 회전 */
+.cv-panel.speaking { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
+.cv-head { display: flex; align-items: center; justify-content: space-between; }
+.cv-lang { font-size: 13px; font-weight: 700; color: var(--accent); background: var(--accent-soft); padding: 2px 10px; border-radius: 999px; }
+.cv-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; }
+.cv-list::before { content: ""; margin-top: auto; }   /* 메시지를 아래쪽에 붙임 */
+.bubble { max-width: 88%; padding: 8px 12px; border-radius: 14px; }
+.bubble.mine { align-self: flex-end; background: var(--accent); color: var(--accent-ink); border-bottom-right-radius: 4px; }
+.bubble.theirs { align-self: flex-start; background: var(--bg); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+.bubble p { margin: 0; word-break: break-word; }
+.bubble-main { font-size: 18px; font-weight: 600; }
+.bubble-main.pending::after { content: "…"; color: var(--muted); }
+.bubble-main.error { color: var(--danger); font-weight: 500; }
+.bubble-sub { font-size: 13px; color: var(--muted); margin-top: 2px !important; }
+.cv-live { margin: 0; min-height: 1.5em; color: var(--muted); font-size: 16px; font-style: italic; }
+.cv-panel .mic.small { align-self: center; }
+.mic.small { width: 56px; height: 56px; flex: none; }
+.cv-bar { display: flex; align-items: center; justify-content: space-between; padding: 0 4px; }
+.cv-bar .toggle { width: auto; }
+
+/* ---------- 기록 탭 ---------- */
+body[data-tab="history"] main { padding-top: calc(env(safe-area-inset-top) + 12px); }
+.page-title { margin: 4px 0 0; font-size: 22px; }
+.hist-tools { display: flex; gap: 8px; align-items: center; }
+.hist-tools input[type="search"] {
+  flex: 1; min-width: 0; height: 40px; padding: 0 12px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--surface); font-size: 16px;
+}
+.hist-tools .toggle { width: auto; }
+.hist-day { font-size: 13px; font-weight: 700; color: var(--muted); margin: 10px 2px 0; }
+.hist-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.badge { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.chip.star[aria-pressed="true"] { color: #e8a200; }
+.chip.danger { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.settings { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.settings .btn { width: 100%; }
+.settings p { margin: 0; }
+
+/* ---------- 설치 배너 / 다이얼로그 ---------- */
+.install-banner {
+  display: flex; align-items: center; gap: 10px; max-width: 720px; margin: 8px auto 0; padding: 8px 8px 8px 14px;
+  background: var(--accent-soft); color: var(--text); border-radius: 12px; font-size: 14px; width: calc(100% - 32px);
+}
+.install-banner span { flex: 1; }
+.x-btn { background: transparent; border: 0; font-size: 22px; line-height: 1; padding: 4px 8px; color: var(--muted); }
+.dialog { border: 0; border-radius: var(--radius); padding: 20px; width: min(92vw, 360px); background: var(--surface); color: var(--text); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35); }
+.dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
+.dialog h2 { margin: 0 0 4px; font-size: 20px; }
+.dialog input { width: 100%; height: 46px; margin: 12px 0 4px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); font-size: 16px; }
+.dialog-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border: 0; }
+.error-text { color: var(--danger); font-size: 13px; margin: 4px 0 0; }
+
+/* 탭 5개일 때 라벨이 넘치지 않도록 */
+.tab-btn span { white-space: nowrap; }
+body[data-tab="convo"] .install-banner { display: none; }

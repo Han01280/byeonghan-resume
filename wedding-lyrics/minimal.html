@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Wedding Lyrics – Minimal</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500&family=Noto+Serif+KR:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  html,body{margin:0;height:100%;background:#fff;overflow:hidden}
+  #stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;background:#fff;color:#222;
+    --kr:"Noto Serif KR","Nanum Myeongjo","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic","WenQuanYi Zen Hei",serif;
+    --en:"Cormorant Garamond","Times New Roman",Georgia,serif;font-family:var(--kr)}
+  #tagline{position:absolute;left:123px;top:92px;width:1100px;font-family:var(--en);font-size:23px;line-height:1.5;color:#222;white-space:pre-line}
+  #photo{position:absolute;left:99px;top:211px;width:766px;height:766px;overflow:hidden;background:#eee}
+  #photo img{width:100%;height:100%;object-fit:cover;display:block}
+  #lyrics{position:absolute;left:1028px;width:840px;top:0;height:1080px}
+  .grp{position:absolute;left:0;width:100%;top:460px;height:0;will-change:transform,opacity}
+  .ln{position:absolute;left:0;width:100%;text-align:center;font-size:42px;font-weight:400;line-height:1;white-space:nowrap;
+    transform:translateY(-50%);letter-spacing:-.01em}
+  #rule{position:absolute;left:1115px;width:666px;top:604px;height:2px;background:#d9d9d9}
+  #date{position:absolute;left:1115px;width:666px;top:690px;text-align:center;font-family:var(--en);font-size:25px;letter-spacing:.06em;color:#333}
+  #names{position:absolute;left:1115px;width:666px;text-align:center;font-family:var(--en),var(--kr);font-size:27px;letter-spacing:.05em;color:#333}
+  #ui{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:10px;z-index:9}
+  #ui button{font:600 14px sans-serif;padding:8px 14px;border:0;border-radius:20px;background:#222;color:#fff;cursor:pointer}
+  body.clean #ui{display:none}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="tagline"></div>
+  <div id="photo"><img id="img" alt=""></div>
+  <div id="lyrics"></div>
+  <div id="rule"></div>
+  <div id="date"></div>
+  <div id="names"></div>
+</div>
+<div id="ui"><button id="play">▶ 재생</button><button id="rst">⏮ 처음</button></div>
+<audio id="aud" preload="auto"></audio>
+<script src="config.js"></script>
+<script>
+const C = Object.assign({
+  tagline: "Every ordinary day became beautiful because of you.\nToday, we begin our story together — and it will last forever.",
+  date: "",                      // 예: "DEC 20. 2026" (비워두면 숨김)
+  // 한 화면에 함께 보여줄 가사 묶음 (줄 번호, 0부터). 필요하면 config.js 에서 덮어쓰기
+  groups: [[0,1],[2,3],[4,5],[6,7],[8],[9,10],[11,12],[13,14],[15],[16,17],[18,19],[20,21],[22,23],[24,25],
+           [26,27],[28,29],[30,31],[32],[33,34],[35,36],[37],[38,39],[40,41],[42,43]]
+}, window.CONFIG), $ = id => document.getElementById(id);
+if (/[?&]clean/.test(location.search)) document.body.classList.add('clean');
+
+const all = [];                  // 빈 줄 포함 (구간 끝 계산용)
+C.lrc.split('\n').forEach(r => {
+  const m = r.match(/^\s*\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/);
+  if (m) all.push({t: +m[1]*60 + +m[2], text: m[3].trim()});
+});
+all.sort((a,b)=>a.t-b.t);
+const lines = all.filter(l => l.text);
+
+$('tagline').textContent = C.tagline;
+$('img').src = C.photo; $('img').onerror = e => e.target.style.display='none';
+$('date').textContent = C.date; $('date').style.display = C.date ? '' : 'none';
+$('names').textContent = C.names;
+$('names').style.top = (C.date ? 737 : 700) + 'px';
+if (!C.date) $('rule').style.top = '604px';
+
+const GAP = 76;
+const groups = C.groups.map(ix => {
+  const ls = ix.map(i => lines[i]).filter(Boolean); if (!ls.length) return null;
+  const last = ls[ls.length-1], nxt = all.find(l => l.t > last.t + 0.001);
+  const el = document.createElement('div'); el.className = 'grp'; $('lyrics').appendChild(el);
+  const lineEls = ls.map((l,k) => { const d = document.createElement('div'); d.className='ln';
+    d.textContent = l.text; d.style.top = ((k-(ls.length-1)/2)*GAP)+'px'; el.appendChild(d); return {d, t:l.t}; });
+  return {el, lineEls, start: ls[0].t, end: nxt ? nxt.t : last.t + 8};
+}).filter(Boolean);
+
+function fit(){ const s = Math.min(innerWidth/1920, innerHeight/1080);
+  const st=$('stage'); st.style.transform=`scale(${s})`; st.style.left=(innerWidth-1920*s)/2+'px'; st.style.top=(innerHeight-1080*s)/2+'px'; }
+addEventListener('resize', fit); fit();
+
+const ease = x => x<=0?0:x>=1?1:(x*x*(3-2*x));
+const FADE = 0.55, LEAD = 0.25;      // 페이드 시간 / 노래보다 살짝 먼저 나타나는 시간
+const mix = (a,b,w) => Math.round(a+(b-a)*w);
+function render(t){
+  groups.forEach(g => {
+    const ain = ease((t - (g.start - LEAD)) / FADE), aout = ease((t - (g.end - LEAD)) / FADE);
+    g.el.style.opacity = ain * (1 - aout);
+    g.el.style.transform = `translateY(${(1-ain)*14 - aout*14}px)`;
+    g.lineEls.forEach(L => { const c = mix(165, 30, ease((t - L.t) / 0.4)); L.d.style.color = `rgb(${c},${c},${c})`; });
+  });
+}
+window.renderAt = render;
+render(0);
+
+const aud = $('aud'); let hasAudio = false, playing = false, t0 = 0, base = 0;
+aud.src = C.audio;
+aud.addEventListener('loadedmetadata', () => hasAudio = true);
+aud.addEventListener('error', () => hasAudio = false);
+const now = () => hasAudio ? aud.currentTime : base + (performance.now()-t0)/1000;
+function loop(){ if (playing) { render(now()); requestAnimationFrame(loop); } }
+$('play').onclick = () => {
+  playing = !playing; $('play').textContent = playing ? '⏸ 일시정지' : '▶ 재생';
+  if (playing) { if (hasAudio) aud.play(); else t0 = performance.now(); loop(); }
+  else { if (hasAudio) aud.pause(); else base = now(); }
+};
+$('rst').onclick = () => { if (hasAudio) aud.currentTime = 0; base = 0; t0 = performance.now(); render(0); };
+</script>
+</body>
+</html>

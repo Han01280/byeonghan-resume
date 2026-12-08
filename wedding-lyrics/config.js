@@ -3,6 +3,10 @@ window.CONFIG = {
   photo: "photo.jpg",          // 고정으로 보여줄 사진 (정사각형 권장)
   audio: "song.mp3",           // 축가 음원 (없으면 타이머로 미리보기)
   names: "이병한 & 노규민",      // 사진 아래 표시되는 이름
+  // ↓ minimal.html 전용
+  namesEn: "Lee Byeong Han  |  No Gyu Min",
+  date: "Dec 20. 2026",
+  tagline: "Every ordinary day became beautiful because of you.\nThrough every quiet morning and every long night, you were always by my side.\nToday, we begin our story together — and it will last forever.",
   duration: 0,                 // 영상 길이(초). 0이면 음원 길이를 자동 사용
   // LRC 형식: [분:초.소수] 가사  (음원 분석으로 맞춘 타이밍 — 어긋나면 숫자만 고치면 됨)
   lrc: `

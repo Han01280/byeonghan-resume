@@ -11,7 +11,7 @@
   #stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;background:#fff;color:#222;
     --kr:"Noto Serif KR","Nanum Myeongjo","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic","WenQuanYi Zen Hei",serif;
     --en:"Cormorant Garamond","Times New Roman",Georgia,serif;font-family:var(--kr)}
-  #tagline{position:absolute;left:123px;top:92px;width:1100px;font-family:var(--en);font-size:23px;line-height:1.5;color:#222;white-space:pre-line}
+  #tagline{position:absolute;left:123px;top:66px;width:1100px;font-family:var(--en);font-size:23px;line-height:1.5;color:#222;white-space:pre-line}
   #photo{position:absolute;left:99px;top:211px;width:766px;height:766px;overflow:hidden;background:#eee}
   #photo img{width:100%;height:100%;object-fit:cover;display:block}
   #lyrics{position:absolute;left:1028px;width:840px;top:0;height:1080px}
@@ -59,7 +59,7 @@ const lines = all.filter(l => l.text);
 $('tagline').textContent = C.tagline;
 $('img').src = C.photo; $('img').onerror = e => e.target.style.display='none';
 $('date').textContent = C.date; $('date').style.display = C.date ? '' : 'none';
-$('names').textContent = C.names;
+$('names').textContent = C.namesEn || C.names;
 $('names').style.top = (C.date ? 737 : 700) + 'px';
 if (!C.date) $('rule').style.top = '604px';
 

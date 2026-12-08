@@ -1,7 +1,7 @@
 // 사용법: node render.js [페이지.html] [출력.mp4]
 //  1) 화면을 영상(무음)으로 렌더링한 뒤
-//  2) song.mp3 의 오디오를 재인코딩 없이 그대로 복사(-c:a copy)해 mp4 에 담습니다 → 음질 손상 0 (원본과 비트 단위로 동일)
-//  3) 호환성용으로 AAC 320kbps 버전(*-aac.mp4)도 함께 만듭니다.
+//  2) 메인 영상: 무손실 마스터(환경변수 AAC_SRC)에서 AAC 320kbps 로 인코딩 → 어디서나 재생(예식장 장비용)
+//  3) 예비 영상(*-mp3audio.mp4): song.mp3 소리를 그대로 복사(손실 없음, 일부 기기 호환성 낮음)
 const { chromium } = require('playwright');
 const { spawn, execSync } = require('child_process');
 const fs = require('fs'), path = require('path');
@@ -32,9 +32,12 @@ const total = Math.ceil(dur * FPS);
   }
   ff.stdin.end(); await new Promise(r => ff.on('close', r)); await browser.close();
   if (hasAudio) {
-    const aacPath = outPath.replace(/\.mp4$/, '') + '-aac.mp4';
-    execSync(`ffmpeg -y -v error -i "${tmpVideo}" -i "${audio}" -map 0:v -map 1:a -c copy -movflags +faststart "${outPath}"`);
-    execSync(`ffmpeg -y -v error -i "${tmpVideo}" -i "${audio}" -map 0:v -map 1:a -c:v copy -c:a aac -b:a 320k -movflags +faststart "${aacPath}"`);
+    // 메인(AAC): 가공이 끝난 무손실 마스터(AAC_SRC, WAV)에서 바로 AAC 320kbps 로 한 번만 압축 → 호환성 최고 + 손실 최소
+    // 예비(mp3): song.mp3 의 소리를 재인코딩 없이 그대로 복사
+    const aacSrc = process.env.AAC_SRC || audio;
+    const mp3Path = outPath.replace(/\.mp4$/, '') + '-mp3audio.mp4';
+    execSync(`ffmpeg -y -v error -i "${tmpVideo}" -i "${aacSrc}" -map 0:v -map 1:a -c:v copy -c:a aac -b:a 320k -ar 48000 -movflags +faststart "${outPath}"`);
+    execSync(`ffmpeg -y -v error -i "${tmpVideo}" -i "${audio}" -map 0:v -map 1:a -c copy -movflags +faststart "${mp3Path}"`);
     fs.unlinkSync(tmpVideo);
   } else fs.renameSync(tmpVideo, outPath);
   console.log('완료:', outName);

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Wedding Lyrics – Record</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  html,body{margin:0;height:100%;background:#fff;overflow:hidden}
+  #stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;background:#fff;
+    font-family:"Pretendard","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic","WenQuanYi Zen Hei",sans-serif;color:#222}
+  #title{position:absolute;left:110px;top:120px;font-family:"Noto Serif KR","Nanum Myeongjo","Playfair Display",Georgia,"Times New Roman",serif;
+    font-size:60px;letter-spacing:.02em;color:#1c1c1c;font-weight:500}
+  #record{position:absolute;left:570px;top:280px;width:520px;height:520px;border-radius:50%;
+    background:repeating-radial-gradient(circle at 50% 50%,#0d0d0d 0,#0d0d0d 2px,#1d1d1d 3px,#0d0d0d 4px);
+    box-shadow:0 22px 50px rgba(0,0,0,.30);will-change:transform}
+  #record::before{content:"";position:absolute;inset:0;border-radius:50%;
+    background:conic-gradient(from 25deg,transparent 0 18%,rgba(255,255,255,.14) 25%,transparent 32% 68%,rgba(255,255,255,.12) 75%,transparent 82% 100%)}
+  #label{position:absolute;left:50%;top:50%;width:260px;height:260px;margin:-130px 0 0 -130px;border-radius:50%;overflow:hidden;
+    background:#fff;box-shadow:0 0 0 6px #f4f1ee}
+  #label img{width:100%;height:100%;object-fit:cover;display:block}
+  #hole{position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;background:#fff;box-shadow:inset 0 0 0 2px #cfcac5}
+  #photo{position:absolute;left:110px;top:280px;width:520px;height:520px;overflow:hidden;background:#eee;
+    box-shadow:0 18px 46px rgba(0,0,0,.25)}
+  #photo img{width:100%;height:100%;object-fit:cover;display:block}
+  #names{position:absolute;left:110px;top:842px;width:520px;text-align:center;font-size:30px;font-weight:600;letter-spacing:.04em;color:#333}
+  #lyrics{position:absolute;left:1180px;width:680px;top:0;height:1080px}
+  .ln{position:absolute;left:0;width:100%;text-align:center;font-size:58px;font-weight:700;line-height:1.3;
+    top:50%;white-space:pre-wrap;word-break:keep-all;will-change:transform,opacity}
+  #ui{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:10px;z-index:9}
+  #ui button{font:600 14px sans-serif;padding:8px 14px;border:0;border-radius:20px;background:#222;color:#fff;cursor:pointer}
+  body.clean #ui{display:none}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="title"></div>
+  <div id="record"><div id="label"><img id="limg" alt=""></div></div>
+  <div id="photo"><img id="img" alt=""></div>
+  <div id="names"></div>
+  <div id="lyrics"></div>
+</div>
+<div id="ui"><button id="play">▶ 재생</button><button id="rst">⏮ 처음</button></div>
+<audio id="aud" preload="auto"></audio>
+<script src="config.js"></script>
+<script>
+const C = Object.assign({
+  title: "김동률 - 내 사람", label: "label.jpg", spin: 0   // spin: 레코드 회전 속도(도/초), 0이면 정지
+}, window.CONFIG), $ = id => document.getElementById(id);
+if (/[?&]clean/.test(location.search)) document.body.classList.add('clean');
+
+const lines = [];
+C.lrc.split('\n').forEach(r => {
+  const m = r.match(/^\s*\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/);
+  if (m) lines.push({t: +m[1]*60 + +m[2], text: m[3].trim()});
+});
+lines.sort((a,b)=>a.t-b.t);
+
+$('title').textContent = C.title;
+$('names').textContent = C.names;
+$('img').src = C.photo; $('img').onerror = e => e.target.style.display='none';
+$('limg').src = C.label; $('limg').onerror = e => e.target.style.display='none';
+const box = $('lyrics');
+const els = lines.map(l => { const d = document.createElement('div'); d.className='ln'; d.textContent=l.text; box.appendChild(d); return d; });
+
+function fit(){ const s = Math.min(innerWidth/1920, innerHeight/1080);
+  const st=$('stage'); st.style.transform=`scale(${s})`; st.style.left=(innerWidth-1920*s)/2+'px'; st.style.top=(innerHeight-1080*s)/2+'px'; }
+addEventListener('resize', fit); fit();
+
+const ease = x => x<=0?0:x>=1?1:(x*x*(3-2*x));
+const TRANS = 0.55, GAP = 210;
+const mix = (a,b,w) => Math.round(a+(b-a)*w);
+function render(t){
+  let pos = -1; lines.forEach(l => pos += ease((t - l.t) / TRANS));
+  els.forEach((el,i) => {
+    const d = i - pos, w = Math.max(0, 1 - Math.abs(d));
+    const op = Math.max(0, Math.min(1, 1.5 - Math.abs(d)*0.9));
+    const sc = 0.62 + 0.38*w, c = mix(150, 28, w);
+    el.style.opacity = Math.abs(d) > 2 ? 0 : op;
+    el.style.transform = `translateY(calc(-50% + ${d*GAP}px)) scale(${sc})`;
+    el.style.color = `rgb(${c},${c},${c})`;
+  });
+  $('record').style.transform = `rotate(${(t*C.spin)%360}deg)`;
+}
+window.renderAt = render;
+render(0);
+
+const aud = $('aud'); let hasAudio = false, playing = false, t0 = 0, base = 0;
+aud.src = C.audio;
+aud.addEventListener('loadedmetadata', () => hasAudio = true);
+aud.addEventListener('error', () => hasAudio = false);
+const now = () => hasAudio ? aud.currentTime : base + (performance.now()-t0)/1000;
+function loop(){ if (playing) { render(now()); requestAnimationFrame(loop); } }
+$('play').onclick = () => {
+  playing = !playing; $('play').textContent = playing ? '⏸ 일시정지' : '▶ 재생';
+  if (playing) { if (hasAudio) aud.play(); else t0 = performance.now(); loop(); }
+  else { if (hasAudio) aud.pause(); else base = now(); }
+};
+$('rst').onclick = () => { if (hasAudio) aud.currentTime = 0; base = 0; t0 = performance.now(); render(0); };
+</script>
+</body>
+</html>

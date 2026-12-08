@@ -13,13 +13,13 @@ const total = Math.ceil(dur * FPS);
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
-  await page.goto('file://' + path.join(dir, 'index.html') + '?clean');
+  await page.goto('file://' + path.join(dir, process.argv[2] || 'index.html') + '?clean');
   await page.waitForTimeout(800);
   const args = ['-y', '-f', 'image2pipe', '-framerate', String(FPS), '-i', '-'];
   if (hasAudio) args.push('-i', audio);
   args.push('-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-r', String(FPS));
   if (hasAudio) args.push('-c:a', 'aac', '-b:a', '192k', '-shortest');
-  args.push(path.join(dir, 'output.mp4'));
+  args.push(path.join(dir, process.argv[3] || 'output.mp4'));
   const ff = spawn('ffmpeg', args, { stdio: ['pipe', 'inherit', 'inherit'] });
   for (let i = 0; i < total; i++) {
     await page.evaluate(t => window.renderAt(t), i / FPS);

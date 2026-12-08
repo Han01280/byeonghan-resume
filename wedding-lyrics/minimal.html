@@ -7,12 +7,16 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500&family=Noto+Serif+KR:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
+  @font-face{font-family:"MinervaModern Regular";font-weight:400;font-style:normal;font-display:block;
+    src:local("MinervaModern-Regular"),local("MinervaModern Regular"),local("Minerva Modern Regular"),local("Minerva Modern"),
+        url("fonts/MinervaModern-Regular.woff2") format("woff2"),url("fonts/MinervaModern-Regular.otf") format("opentype"),url("fonts/MinervaModern-Regular.ttf") format("truetype")}
   html,body{margin:0;height:100%;background:#fff;overflow:hidden}
   #stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;background:#fff;color:#222;
     --kr:"Noto Serif KR","Nanum Myeongjo","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic","WenQuanYi Zen Hei",serif;
+    --mm:"MinervaModern Regular","Cormorant Garamond","Times New Roman",Georgia,serif;
     --en:"Cormorant Garamond","Times New Roman",Georgia,serif;font-family:var(--kr)}
-  #tagline{position:absolute;left:173px;top:66px;width:1100px;font-family:var(--en);font-size:23px;line-height:1.5;color:#222;white-space:pre-line}
-  #photo{position:absolute;left:149px;top:211px;width:766px;height:766px;overflow:hidden;background:#eee}
+  #tagline{position:absolute;left:224px;top:134px;width:900px;font-family:var(--mm);font-size:21px;line-height:1.5;color:#222;white-space:pre-line}
+  #photo{position:absolute;left:200px;top:265px;width:680px;height:680px;overflow:hidden;background:#eee}
   #photo img{width:100%;height:100%;object-fit:cover;display:block}
   #lyrics{position:absolute;left:988px;width:840px;top:0;height:1080px}
   .grp{position:absolute;left:0;width:100%;top:460px;height:0;will-change:transform,opacity}
@@ -20,8 +24,8 @@
     transform:translateY(-50%);letter-spacing:-.01em}
   #songtitle{position:absolute;left:0;width:100%;top:460px;margin-top:-30px;text-align:center;font-size:54px;letter-spacing:.03em;line-height:60px;will-change:opacity,transform}
   #rule{position:absolute;left:1075px;width:666px;top:604px;height:2px;background:#d9d9d9}
-  #date{position:absolute;left:1075px;width:666px;top:690px;text-align:center;font-family:var(--en);font-size:25px;letter-spacing:.06em;color:#333}
-  #names{white-space:pre;position:absolute;left:1075px;width:666px;text-align:center;font-family:var(--en),var(--kr);font-size:27px;letter-spacing:.05em;color:#333}
+  #date{position:absolute;left:1075px;width:666px;top:690px;text-align:center;font-family:var(--mm);font-size:25px;letter-spacing:.06em;color:#333}
+  #names{white-space:pre;position:absolute;left:1075px;width:666px;text-align:center;font-family:var(--mm);font-size:27px;letter-spacing:.05em;color:#333}
   #ui{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:10px;z-index:9}
   #ui button{font:600 14px sans-serif;padding:8px 14px;border:0;border-radius:20px;background:#222;color:#fff;cursor:pointer}
   body.clean #ui{display:none}

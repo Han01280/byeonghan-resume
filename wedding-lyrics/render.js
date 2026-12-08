@@ -13,8 +13,9 @@ const total = Math.ceil(dur * FPS);
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
-  await page.goto('file://' + path.join(dir, process.argv[2] || 'index.html') + '?clean');
-  await page.waitForTimeout(800);
+  await page.goto('file://' + path.join(dir, process.argv[2] || 'index.html') + '?clean', { waitUntil: 'networkidle' }).catch(()=>{});
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(1500);
   const args = ['-y', '-f', 'image2pipe', '-framerate', String(FPS), '-i', '-'];
   if (hasAudio) args.push('-i', audio);
   args.push('-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-r', String(FPS));

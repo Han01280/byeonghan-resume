@@ -18,6 +18,7 @@
   .grp{position:absolute;left:0;width:100%;top:460px;height:0;will-change:transform,opacity}
   .ln{position:absolute;left:0;width:100%;text-align:center;font-size:42px;font-weight:400;line-height:1;white-space:nowrap;
     transform:translateY(-50%);letter-spacing:-.01em}
+  #songtitle{position:absolute;left:0;width:100%;top:460px;margin-top:-30px;text-align:center;font-size:54px;letter-spacing:.03em;line-height:60px;will-change:opacity,transform}
   #rule{position:absolute;left:1115px;width:666px;top:604px;height:2px;background:#d9d9d9}
   #date{position:absolute;left:1115px;width:666px;top:690px;text-align:center;font-family:var(--en);font-size:25px;letter-spacing:.06em;color:#333}
   #names{position:absolute;left:1115px;width:666px;text-align:center;font-family:var(--en),var(--kr);font-size:27px;letter-spacing:.05em;color:#333}
@@ -30,7 +31,7 @@
 <div id="stage">
   <div id="tagline"></div>
   <div id="photo"><img id="img" alt=""></div>
-  <div id="lyrics"></div>
+  <div id="lyrics"><div id="songtitle"></div></div>
   <div id="rule"></div>
   <div id="date"></div>
   <div id="names"></div>
@@ -40,6 +41,7 @@
 <script src="config.js"></script>
 <script>
 const C = Object.assign({
+  title: "김동률 - 내 사람",      // 간주 구간에 가사 자리에 표시
   tagline: "Every ordinary day became beautiful because of you.\nToday, we begin our story together — and it will last forever.",
   date: "",                      // 예: "DEC 20. 2026" (비워두면 숨김)
   // 한 화면에 함께 보여줄 가사 묶음 (줄 번호, 0부터). 필요하면 config.js 에서 덮어쓰기
@@ -57,12 +59,18 @@ all.sort((a,b)=>a.t-b.t);
 const lines = all.filter(l => l.text);
 
 $('tagline').textContent = C.tagline;
+$('songtitle').textContent = C.title;
 $('img').src = C.photo; $('img').onerror = e => e.target.style.display='none';
 $('date').textContent = C.date; $('date').style.display = C.date ? '' : 'none';
 $('names').textContent = C.namesEn || C.names;
 $('names').style.top = (C.date ? 737 : 700) + 'px';
 if (!C.date) $('rule').style.top = '604px';
 
+// 간주 구간: 빈 줄 시각 ~ 다음 가사 시작 (이 동안 노래 제목 표시)
+const breaks = all.map((l,i) => ({l,i})).filter(o => !o.l.text).map(o => {
+  const nx = all.slice(o.i+1).find(x => x.text);
+  return {start: o.l.t, end: nx ? nx.t : Infinity};
+});
 const GAP = 76;
 const groups = C.groups.map(ix => {
   const ls = ix.map(i => lines[i]).filter(Boolean); if (!ls.length) return null;
@@ -81,6 +89,12 @@ const ease = x => x<=0?0:x>=1?1:(x*x*(3-2*x));
 const FADE = 0.55, LEAD = 0.25;      // 페이드 시간 / 노래보다 살짝 먼저 나타나는 시간
 const mix = (a,b,w) => Math.round(a+(b-a)*w);
 function render(t){
+  let ta = 0;
+  breaks.forEach(b => {
+    const ain = b.start <= 0.01 ? 1 : ease((t - (b.start - LEAD)) / FADE), aout = ease((t - (b.end - LEAD)) / FADE);
+    ta = Math.max(ta, ain * (1 - aout));
+  });
+  $('songtitle').style.opacity = ta; $('songtitle').style.transform = `translateY(${(1-ta)*10}px)`;
   groups.forEach(g => {
     const ain = ease((t - (g.start - LEAD)) / FADE), aout = ease((t - (g.end - LEAD)) / FADE);
     g.el.style.opacity = ain * (1 - aout);

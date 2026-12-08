@@ -21,7 +21,7 @@
   #songtitle{position:absolute;left:0;width:100%;top:460px;margin-top:-30px;text-align:center;font-size:54px;letter-spacing:.03em;line-height:60px;will-change:opacity,transform}
   #rule{position:absolute;left:1115px;width:666px;top:604px;height:2px;background:#d9d9d9}
   #date{position:absolute;left:1115px;width:666px;top:690px;text-align:center;font-family:var(--en);font-size:25px;letter-spacing:.06em;color:#333}
-  #names{position:absolute;left:1115px;width:666px;text-align:center;font-family:var(--en),var(--kr);font-size:27px;letter-spacing:.05em;color:#333}
+  #names{white-space:pre;position:absolute;left:1115px;width:666px;text-align:center;font-family:var(--en),var(--kr);font-size:27px;letter-spacing:.05em;color:#333}
   #ui{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:10px;z-index:9}
   #ui button{font:600 14px sans-serif;padding:8px 14px;border:0;border-radius:20px;background:#222;color:#fff;cursor:pointer}
   body.clean #ui{display:none}
@@ -67,18 +67,19 @@ $('names').style.top = (C.date ? 737 : 700) + 'px';
 if (!C.date) $('rule').style.top = '604px';
 
 // 간주 구간: 빈 줄 시각 ~ 다음 가사 시작 (이 동안 노래 제목 표시)
-const breaks = all.map((l,i) => ({l,i})).filter(o => !o.l.text).map(o => {
+// (노래 제목은 인트로에서만 표시: t=0 의 빈 줄만 사용. 중간 간주/엔딩은 직전 가사를 계속 유지)
+const breaks = all.map((l,i) => ({l,i})).filter(o => !o.l.text && o.l.t <= 0.01).map(o => {
   const nx = all.slice(o.i+1).find(x => x.text);
   return {start: o.l.t, end: nx ? nx.t : Infinity};
 });
 const GAP = 76;
 const groups = C.groups.map(ix => {
   const ls = ix.map(i => lines[i]).filter(Boolean); if (!ls.length) return null;
-  const last = ls[ls.length-1], nxt = all.find(l => l.t > last.t + 0.001);
+  const last = ls[ls.length-1], nxt = lines.find(l => l.t > last.t + 0.001);
   const el = document.createElement('div'); el.className = 'grp'; $('lyrics').appendChild(el);
   const lineEls = ls.map((l,k) => { const d = document.createElement('div'); d.className='ln';
     d.textContent = l.text; d.style.top = ((k-(ls.length-1)/2)*GAP)+'px'; el.appendChild(d); return {d, t:l.t}; });
-  return {el, lineEls, start: ls[0].t, end: nxt ? nxt.t : last.t + 8};
+  return {el, lineEls, start: ls[0].t, end: nxt ? nxt.t : Infinity};
 }).filter(Boolean);
 
 function fit(){ const s = Math.min(innerWidth/1920, innerHeight/1080);

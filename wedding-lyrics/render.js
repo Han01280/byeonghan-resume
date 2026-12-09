@@ -22,7 +22,9 @@ const total = Math.ceil(dur * FPS);
   const outName = process.argv[3] || 'output.mp4';
   const outPath = path.join(dir, outName), tmpVideo = outPath.replace(/\.mp4$/, '') + '.video-only.mp4';
   const args = ['-y', '-f', 'image2pipe', '-framerate', String(FPS), '-i', '-',
-    '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-r', String(FPS), '-movflags', '+faststart', tmpVideo];
+    '-an', '-vf', 'scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p',
+    '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',   // HD(1080p) 표준 색 규격
+    '-c:v', 'libx264', '-profile:v', 'high', '-level', '4.0', '-crf', '17', '-r', String(FPS), '-movflags', '+faststart', tmpVideo];
   const ff = spawn('ffmpeg', args, { stdio: ['pipe', 'inherit', 'inherit'] });
   for (let i = 0; i < total; i++) {
     await page.evaluate(t => window.renderAt(t), i / FPS);

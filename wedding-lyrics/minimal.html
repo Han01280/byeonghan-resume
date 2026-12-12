@@ -82,30 +82,38 @@ const groups = C.groups.map(ix => {
   const el = document.createElement('div'); el.className = 'grp'; $('lyrics').appendChild(el);
   const lineEls = ls.map((l,k) => { const d = document.createElement('div'); d.className='ln';
     d.textContent = l.text; d.style.top = ((k-(ls.length-1)/2)*GAP)+'px'; el.appendChild(d); return {d, t:l.t}; });
-  return {el, lineEls, start: ls[0].t, end: nxt ? nxt.t : Infinity};
+  const li = lines.indexOf(last), le = C.lineEnds && C.lineEnds[li];
+  return {el, lineEls, start: ls[0].t, end: nxt ? nxt.t : Infinity, lastEnd: le ? Math.min(le, nxt ? nxt.t : le) : (nxt ? nxt.t : Infinity)};
 }).filter(Boolean);
+// 전환 타이밍 계산: 보컬이 이어서 부르면(간격<1초) 부르는 순간에 맞춰 바로 교체,
+// 간격이 길면(간주) 직전 가사를 유지하다가 다음 가사 시작 직전에 교체 (두 가사가 겹치지 않음)
+groups.forEach((g,k) => {
+  const p = groups[k-1], n = groups[k+1];
+  const gapPrev = p ? g.start - p.lastEnd : Infinity;
+  g.inA = gapPrev < 1.0 ? g.start - 0.06 : g.start - 0.35;  g.inD = gapPrev < 1.0 ? 0.32 : 0.40;
+  const gapNext = n ? n.start - g.lastEnd : Infinity;
+  if (!n) { g.outA = Infinity; g.outD = 1; }
+  else if (gapNext < 1.0) { g.outA = n.start - 0.22; g.outD = 0.20; }
+  else { g.outA = Math.max(g.lastEnd + 0.25, n.start - 0.80); g.outD = 0.30; }   // 간주 중에는 직전 가사를 유지하다가 다음 가사 직전에 교체
+});
 
 function fit(){ const s = Math.min(innerWidth/1920, innerHeight/1080);
   const st=$('stage'); st.style.transform=`scale(${s})`; st.style.left=(innerWidth-1920*s)/2+'px'; st.style.top=(innerHeight-1080*s)/2+'px'; }
 addEventListener('resize', fit); fit();
 
 const ease = x => x<=0?0:x>=1?1:(x*x*(3-2*x));
-// 전환: 이전 가사가 먼저 사라진 뒤(겹침 없음) 다음 가사가 나타남 → 두 가사가 겹쳐 보이는 현상 제거
-const OUT_AT = 0.90, OUT_DUR = 0.30;   // 다음 가사 시작 OUT_AT 초 전부터 OUT_DUR 초 동안 사라짐
-const IN_AT  = 0.45, IN_DUR  = 0.40;   // 다음 가사 시작 IN_AT 초 전부터 IN_DUR 초 동안 나타남
 const RISE = 8;                        // 나타날 때 아래→위로 움직이는 거리(px)
 const mix = (a,b,w) => Math.round(a+(b-a)*w);
-const fin  = (t,T) => ease((t - (T - IN_AT))  / IN_DUR);
-const fout = (t,T) => ease((t - (T - OUT_AT)) / OUT_DUR);
+const ramp = (t,a,d) => ease((t - a) / d);
 function render(t){
   let ta = 0;
-  breaks.forEach(b => {
-    const ain = b.start <= 0.01 ? 1 : fin(t, b.start), aout = fout(t, b.end);
+  breaks.forEach(b => {                // 인트로 제목: 첫 가사가 나타나기 직전에 사라짐
+    const ain = b.start <= 0.01 ? 1 : ramp(t, b.start - 0.35, 0.40), aout = ramp(t, b.end - 0.85, 0.30);
     ta = Math.max(ta, ain * (1 - aout));
   });
   $('songtitle').style.opacity = ta; $('songtitle').style.transform = `translateY(${(1-ta)*RISE}px)`;
   groups.forEach(g => {
-    const ain = fin(t, g.start), aout = fout(t, g.end);
+    const ain = ramp(t, g.inA, g.inD), aout = ramp(t, g.outA, g.outD);
     g.el.style.opacity = ain * (1 - aout);
     g.el.style.transform = `translateY(${(1-ain)*RISE - aout*RISE}px)`;
     g.lineEls.forEach(L => { const c = mix(165, 30, ease((t - L.t) / 0.4)); L.d.style.color = `rgb(${c},${c},${c})`; });

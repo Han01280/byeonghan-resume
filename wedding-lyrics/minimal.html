@@ -90,19 +90,24 @@ function fit(){ const s = Math.min(innerWidth/1920, innerHeight/1080);
 addEventListener('resize', fit); fit();
 
 const ease = x => x<=0?0:x>=1?1:(x*x*(3-2*x));
-const FADE = 0.55, LEAD = 0.25;      // 페이드 시간 / 노래보다 살짝 먼저 나타나는 시간
+// 전환: 이전 가사가 먼저 사라진 뒤(겹침 없음) 다음 가사가 나타남 → 두 가사가 겹쳐 보이는 현상 제거
+const OUT_AT = 0.90, OUT_DUR = 0.30;   // 다음 가사 시작 OUT_AT 초 전부터 OUT_DUR 초 동안 사라짐
+const IN_AT  = 0.45, IN_DUR  = 0.40;   // 다음 가사 시작 IN_AT 초 전부터 IN_DUR 초 동안 나타남
+const RISE = 8;                        // 나타날 때 아래→위로 움직이는 거리(px)
 const mix = (a,b,w) => Math.round(a+(b-a)*w);
+const fin  = (t,T) => ease((t - (T - IN_AT))  / IN_DUR);
+const fout = (t,T) => ease((t - (T - OUT_AT)) / OUT_DUR);
 function render(t){
   let ta = 0;
   breaks.forEach(b => {
-    const ain = b.start <= 0.01 ? 1 : ease((t - (b.start - LEAD)) / FADE), aout = ease((t - (b.end - LEAD)) / FADE);
+    const ain = b.start <= 0.01 ? 1 : fin(t, b.start), aout = fout(t, b.end);
     ta = Math.max(ta, ain * (1 - aout));
   });
-  $('songtitle').style.opacity = ta; $('songtitle').style.transform = `translateY(${(1-ta)*10}px)`;
+  $('songtitle').style.opacity = ta; $('songtitle').style.transform = `translateY(${(1-ta)*RISE}px)`;
   groups.forEach(g => {
-    const ain = ease((t - (g.start - LEAD)) / FADE), aout = ease((t - (g.end - LEAD)) / FADE);
+    const ain = fin(t, g.start), aout = fout(t, g.end);
     g.el.style.opacity = ain * (1 - aout);
-    g.el.style.transform = `translateY(${(1-ain)*14 - aout*14}px)`;
+    g.el.style.transform = `translateY(${(1-ain)*RISE - aout*RISE}px)`;
     g.lineEls.forEach(L => { const c = mix(165, 30, ease((t - L.t) / 0.4)); L.d.style.color = `rgb(${c},${c},${c})`; });
   });
 }
